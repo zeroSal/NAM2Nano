@@ -1,7 +1,13 @@
 import SwiftUI
 
+extension Notification.Name {
+    /// Posted by the developer automation to open the Listen & A/B window.
+    static let openListenWindow = Notification.Name("NAM2Nano.openListenWindow")
+}
+
 struct WizardContainerView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,7 +20,7 @@ struct WizardContainerView: View {
                 switch app.step {
                 case .usb: Step1USBView()
                 case .bluetooth: Step2BluetoothView()
-                case .cabling: Step3CablingView()
+                case .calibration: Step3CalibrationView()
                 case .nam: Step4DropNAMView()
                 case .metadata: Step5MetadataView()
                 case .capture: Step6CaptureView()
@@ -31,6 +37,7 @@ struct WizardContainerView: View {
                 .padding(.vertical, 14)
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onReceive(NotificationCenter.default.publisher(for: .openListenWindow)) { _ in openWindow(id: "listen") }
     }
 
     private var footer: some View {
@@ -40,7 +47,7 @@ struct WizardContainerView: View {
             } label: {
                 Label("Back", systemImage: "chevron.left")
             }
-            .disabled(app.step == .usb || app.capture.phase.isActive)
+            .disabled(app.step == .usb || app.capture.phase.isActive || app.calibrationBusy)
             .opacity(app.step == .usb ? 0 : 1)
 
             Spacer()
@@ -67,10 +74,10 @@ struct WizardContainerView: View {
         HStack(spacing: 14) {
             statusDot("USB", ok: app.usbReady)
             statusDot("BLE", ok: app.bleReady)
-            statusDot("Cable", ok: app.cableCheck.passed)
+            statusDot("Calibration", ok: app.calibrationReady)
             if app.audio.runState.isRunning {
                 let m = app.audio.meters
-                Text("DSP \(Int(m.cpuLoad * 100))% · XRUN \(m.totalDropouts)")
+                Text("Dropouts \(m.totalDropouts)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(m.totalDropouts == 0 ? Color.secondary : Color.orange)
             }
@@ -123,7 +130,7 @@ struct StepIndicator: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(!app.isReachable(step) || app.capture.phase.isActive)
+                .disabled(!app.isReachable(step) || app.capture.phase.isActive || app.calibrationBusy)
 
                 if step != AppState.Step.allCases.last {
                     Rectangle()

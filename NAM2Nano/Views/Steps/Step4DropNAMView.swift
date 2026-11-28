@@ -3,14 +3,23 @@ import SwiftUI
 struct Step4DropNAMView: View {
     @Environment(AppState.self) private var app
     @State private var isTargeted = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 14) {
                 StepHeader(title: "Choose a .nam file",
-                           instructions: "Drop a Neural Amp Modeler model here. The app reads its architecture, sample rate and calibration levels before loading it into the DSP engine.")
+                           instructions: "Drop a Neural Amp Modeler model here. The app reads it, then renders the Nano's capture signal through it (offline) and compensates the result for the Mac → CAPTURE IN path.")
                 dropZone
                 loadStatus
+                if app.namInfo != nil {
+                    Button {
+                        openWindow(id: "listen")
+                    } label: {
+                        Label("Listen & A/B with the guitar…", systemImage: "headphones")
+                    }
+                    .help("Play the guitar through the Nano and hear this model (NAM plugin or built-in engine), A/B against the Nano capture")
+                }
                 Spacer()
             }
             .frame(width: 320)
@@ -61,12 +70,16 @@ struct Step4DropNAMView: View {
             EmptyView()
         case .parsing:
             StatusBadge(kind: .pending, text: "Analyzing the file…")
-        case .loading:
-            StatusBadge(kind: .pending, text: "Loading into NeuralAmpModelerCore (prewarm)…")
-        case .loaded(let rate, let resampling, let latency):
-            StatusBadge(kind: .ok, text: resampling
-                ? String(format: "Model ready · resampling %.1f kHz ↔ 48 kHz (+%.1f ms)", rate / 1000, latency)
-                : "Model ready at native 48 kHz")
+        case .rendering:
+            StatusBadge(kind: .pending, text: "Rendering the capture signal through the model…")
+        case .ready:
+            if let p = app.playback {
+                StatusBadge(kind: .ok, text: (p.resampling
+                    ? String(format: "Ready · model at %.1f kHz, resampled", p.modelSampleRate / 1000)
+                    : "Ready · model at native 48 kHz")
+                    + String(format: " · CAPTURE IN gain %+.1f dB", p.captureInDB))
+                ForEach(p.warnings, id: \.self) { StatusBadge(kind: .warning, text: $0) }
+            }
         case .failed(let why):
             StatusBadge(kind: .error, text: "Cannot use this file: \(why)")
         }
@@ -79,7 +92,7 @@ struct Step4DropNAMView: View {
                 .foregroundStyle(.tertiary)
             Text("No model selected")
                 .foregroundStyle(.secondary)
-            Text("Supported: WaveNet, LSTM, ConvNet (A1) and A2 / Slimmable. 44.1 or 96 kHz models are resampled in real time.")
+            Text("Supported: WaveNet, LSTM, ConvNet (A1) and A2 / Slimmable. 44.1 or 96 kHz models are resampled.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -127,12 +140,12 @@ struct Step4DropNAMView: View {
 
             if let staging = app.gainStaging {
                 Card {
-                    Text("Digital gain pre-calibration").font(.headline)
+                    Text("Gain staging").font(.headline)
                     InfoRow(label: "Input trim", value: String(format: "%+.1f dB", staging.inputTrimDB))
-                    InfoRow(label: "Output trim", value: String(format: "%+.1f dB", staging.outputTrimDB))
-                    if let peak = staging.predictedPeakDBFS {
-                        InfoRow(label: "Estimated peak", value: String(format: "%.1f dBFS", peak),
-                                highlight: peak > -1 ? .red : (peak > -6 ? .orange : .green))
+                    if let p = app.playback {
+                        InfoRow(label: "Mac output peak", value: String(format: "%.1f dBFS", p.peakDB))
+                        InfoRow(label: "Expected at CAPTURE IN", value: String(format: "%.1f dBFS → gain %+.1f dB",
+                                                                                p.expectedCaptureInPeakDB, p.captureInDB))
                     }
                     ForEach(staging.notes, id: \.self) { note in
                         Text(note).font(.caption).foregroundStyle(.secondary)

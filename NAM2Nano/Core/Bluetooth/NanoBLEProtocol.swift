@@ -273,6 +273,11 @@ enum NanoCommand {
         let p = Double(max(0, min(255, raw))) / 255
         return -60 + 72 * pow(p, 1 / 3.8018)
     }
+
+    static func outputLevelRaw(forDB db: Double) -> Int {
+        let q = (max(-60, min(12, db)) + 60) / 72
+        return Int((255 * pow(q, 3.8018)).rounded())
+    }
 }
 
 // MARK: - Decoded events

@@ -1,88 +1,78 @@
 import Foundation
 import Observation
 
-/// User-tunable routing and calibration settings (persisted in UserDefaults).
-///
-/// Channel numbers are 1-based as shown in Audio MIDI Setup. Defaults follow the
-/// published Nano Cortex USB layout (In 1/2 = dry DI, In 3/4 = processed OUTPUT 1L/2R,
-/// OUTPUT 2R doubling as CAPTURE OUT in capture mode) — verify on real hardware.
+/// User-tunable settings (persisted in UserDefaults). Channel numbers are 1-based as shown in
+/// Audio MIDI Setup; defaults verified on a Nano Cortex with firmware 2.3.0.
 @MainActor
 @Observable
 final class AppSettings {
 
     private enum Key {
-        static let sourceChannel = "sourceChannel"
-        static let outputChannel = "outputChannel"
-        static let autoDetectSource = "autoDetectSource"
-        static let loopMonitorChannel = "loopMonitorChannel"
+        static let outputDeviceUID = "outputDeviceUID"
+        static let outputVolume = "outputVolume"
+        static let captureInChannel = "captureInChannel"
+        static let markerChannel = "markerChannel"
         static let bufferFrames = "bufferFrames"
-        static let usbReferenceDBu = "usbReferenceDBu"
+        static let stimulusReferenceDBu = "stimulusReferenceDBu"
         static let applyInputCalibration = "applyInputCalibration"
-        static let targetLoudnessDB = "targetLoudnessDB"
-        static let autoLevelCaptureIn = "autoLevelCaptureIn"
-        static let pilotLevelDB = "pilotLevelDB"
+        static let captureInTargetPeakDB = "captureInTargetPeakDB"
+        static let autoRetryLevel = "autoRetryLevel"
     }
 
     private let defaults: UserDefaults
 
-    /// USB input carrying the Nano's capture test signal (CAPTURE OUT = OUTPUT 2R processed).
-    var sourceChannel: Int { didSet { defaults.set(sourceChannel, forKey: Key.sourceChannel) } }
-    /// USB output that reaches the OUTPUT 1L jack.
-    var outputChannel: Int { didSet { defaults.set(outputChannel, forKey: Key.outputChannel) } }
-    /// If the source channel stays silent once training starts, switch to the loudest other input.
-    var autoDetectSource: Bool { didSet { defaults.set(autoDetectSource, forKey: Key.autoDetectSource) } }
-    /// USB input mirroring OUTPUT 1L (our own output): never chosen by auto-detect (feedback).
-    var loopMonitorChannel: Int { didSet { defaults.set(loopMonitorChannel, forKey: Key.loopMonitorChannel) } }
+    /// Mac output wired to CAPTURE IN ("" = built-in headphone jack).
+    var outputDeviceUID: String { didSet { defaults.set(outputDeviceUID, forKey: Key.outputDeviceUID) } }
+    /// Output device volume during calibration/capture (0...1). Full scale gives the best signal-to-noise ratio.
+    var outputVolume: Double { didSet { defaults.set(outputVolume, forKey: Key.outputVolume) } }
+    /// USB input carrying CAPTURE IN (pre gain). Firmware 2.3.0: In 2.
+    var captureInChannel: Int { didSet { defaults.set(captureInChannel, forKey: Key.captureInChannel) } }
+    /// USB input that drops to digital zero when the capture stimulus starts. Firmware 2.3.0: In 3.
+    var markerChannel: Int { didSet { defaults.set(markerChannel, forKey: Key.markerChannel) } }
     var bufferFrames: Int { didSet { defaults.set(bufferFrames, forKey: Key.bufferFrames) } }
-    /// dBu corresponding to 0 dBFS on the Nano's USB input. Not documented by Neural DSP:
-    /// used only for NAM input-level calibration, adjust after measuring.
-    var usbReferenceDBu: Double { didSet { defaults.set(usbReferenceDBu, forKey: Key.usbReferenceDBu) } }
+    /// dBu corresponding to 0 dBFS of the recorded capture signal (CAPTURE IN, max input +10 dBu).
+    var stimulusReferenceDBu: Double { didSet { defaults.set(stimulusReferenceDBu, forKey: Key.stimulusReferenceDBu) } }
     var applyInputCalibration: Bool { didSet { defaults.set(applyInputCalibration, forKey: Key.applyInputCalibration) } }
-    /// Model output normalised to this loudness (like the NAM plugin's output normalisation).
-    var targetLoudnessDB: Double { didSet { defaults.set(targetLoudnessDB, forKey: Key.targetLoudnessDB) } }
-    /// Set the Nano's CAPTURE IN gain automatically (via BLE) before training.
-    var autoLevelCaptureIn: Bool { didSet { defaults.set(autoLevelCaptureIn, forKey: Key.autoLevelCaptureIn) } }
-    /// Pilot tone level for the cable test (dBFS peak).
-    var pilotLevelDB: Double { didSet { defaults.set(pilotLevelDB, forKey: Key.pilotLevelDB) } }
+    /// Peak level the Nano should see after its CAPTURE IN gain (peaks near 0 dBFS are reported "too hot").
+    var captureInTargetPeakDB: Double { didSet { defaults.set(captureInTargetPeakDB, forKey: Key.captureInTargetPeakDB) } }
+    /// If the Nano reports a too hot / too low signal, adjust the CAPTURE IN gain and retry automatically.
+    var autoRetryLevel: Bool { didSet { defaults.set(autoRetryLevel, forKey: Key.autoRetryLevel) } }
 
     static let bufferChoices = [64, 128, 256, 512, 1024]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
-            Key.sourceChannel: 4,
-            Key.outputChannel: 1,
-            Key.autoDetectSource: true,
-            Key.loopMonitorChannel: 3,
+            Key.outputDeviceUID: "",
+            Key.outputVolume: 1.0,
+            Key.captureInChannel: 2,
+            Key.markerChannel: 3,
             Key.bufferFrames: 256,
-            Key.usbReferenceDBu: 12.0,
+            Key.stimulusReferenceDBu: 10.0,
             Key.applyInputCalibration: true,
-            Key.targetLoudnessDB: -18.0,
-            Key.autoLevelCaptureIn: true,
-            Key.pilotLevelDB: -18.0,
+            Key.captureInTargetPeakDB: -6.0,
+            Key.autoRetryLevel: true,
         ])
-        sourceChannel = defaults.integer(forKey: Key.sourceChannel)
-        outputChannel = defaults.integer(forKey: Key.outputChannel)
-        autoDetectSource = defaults.bool(forKey: Key.autoDetectSource)
-        loopMonitorChannel = defaults.integer(forKey: Key.loopMonitorChannel)
+        outputDeviceUID = defaults.string(forKey: Key.outputDeviceUID) ?? ""
+        outputVolume = defaults.double(forKey: Key.outputVolume)
+        captureInChannel = defaults.integer(forKey: Key.captureInChannel)
+        markerChannel = defaults.integer(forKey: Key.markerChannel)
         bufferFrames = defaults.integer(forKey: Key.bufferFrames)
-        usbReferenceDBu = defaults.double(forKey: Key.usbReferenceDBu)
+        stimulusReferenceDBu = defaults.double(forKey: Key.stimulusReferenceDBu)
         applyInputCalibration = defaults.bool(forKey: Key.applyInputCalibration)
-        targetLoudnessDB = defaults.double(forKey: Key.targetLoudnessDB)
-        autoLevelCaptureIn = defaults.bool(forKey: Key.autoLevelCaptureIn)
-        pilotLevelDB = defaults.double(forKey: Key.pilotLevelDB)
+        captureInTargetPeakDB = defaults.double(forKey: Key.captureInTargetPeakDB)
+        autoRetryLevel = defaults.bool(forKey: Key.autoRetryLevel)
     }
 
     func resetToDefaults() {
-        sourceChannel = 4
-        outputChannel = 1
-        autoDetectSource = true
-        loopMonitorChannel = 3
+        outputDeviceUID = ""
+        outputVolume = 1
+        captureInChannel = 2
+        markerChannel = 3
         bufferFrames = 256
-        usbReferenceDBu = 12
+        stimulusReferenceDBu = 10
         applyInputCalibration = true
-        targetLoudnessDB = -18
-        autoLevelCaptureIn = true
-        pilotLevelDB = -18
+        captureInTargetPeakDB = -6
+        autoRetryLevel = true
     }
 }

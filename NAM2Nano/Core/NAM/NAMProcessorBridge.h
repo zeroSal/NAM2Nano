@@ -66,6 +66,19 @@ typedef struct {
 
 @end
 
+/// Offline (non real-time) rendering of a whole mono 48 kHz buffer through a .nam model.
+/// Uses its own engine instance, so it never touches the real-time processor.
+@interface NAMOfflineRenderer : NSObject
+/// Returns float32 samples, same length as `input`, time-aligned with it (resampler latency removed).
+/// `outputGainDB` is applied before the ±1 clip guard: keep it low (e.g. −24 dB) and normalise afterwards.
++ (nullable NSData *)renderModelAtPath:(NSString *)path
+                                 input:(NSData *)input
+                           inputGainDB:(float)inputGainDB
+                          outputGainDB:(float)outputGainDB
+                            loadResult:(NAMModelLoadResult *_Nullable *_Nullable)loadResult
+                                 error:(NSError **)error;
+@end
+
 #ifdef __cplusplus
 extern "C" {
 #endif

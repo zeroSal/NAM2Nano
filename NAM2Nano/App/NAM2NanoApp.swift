@@ -21,12 +21,21 @@ struct NAM2NanoApp: App {
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandMenu("Listen") {
+                OpenWindowButton(title: "Listen & A/B", id: "listen")
+                    .keyboardShortcut("l", modifiers: [.command])
+            }
             CommandMenu("Debug") {
                 OpenWindowButton(title: "BLE Monitor", id: "ble-monitor")
                     .keyboardShortcut("b", modifiers: [.command, .shift])
                 OpenWindowButton(title: "USB Audio Monitor", id: "audio-monitor")
                     .keyboardShortcut("a", modifiers: [.command, .shift])
             }
+        }
+
+        Window("Listen & A/B", id: "listen") {
+            ListenView()
+                .environment(app)
         }
 
         Window("BLE Monitor", id: "ble-monitor") {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Step6CaptureView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         switch app.capture.phase {
@@ -9,7 +10,7 @@ struct Step6CaptureView: View {
             completion(summary)
         default:
             VStack(alignment: .leading, spacing: 14) {
-                StepHeader(title: "Cattura", instructions: headerText)
+                StepHeader(title: "Capture", instructions: headerText)
                 summaryCard
                 phaseView
                 meters
@@ -21,8 +22,9 @@ struct Step6CaptureView: View {
 
     private var headerText: String {
         switch app.capture.phase {
-        case .training: return "Do not unplug cables or quit the app: the Nano is capturing the NAM model in real time."
-        default: return "All set. Press Start Capture: the Nano plays its test signal, the Mac processes it with NAM and sends it back into CAPTURE IN."
+        case .streaming: return "Do not touch cables or volume: the Mac is running the Nano's capture signal through the NAM model into CAPTURE IN, live."
+        case .training: return "The Nano is training the capture (about 2½ minutes). It cannot be interrupted from the Mac."
+        default: return "Cables: OUT 2R → INPUT (guitar unplugged) and Mac headphone jack → CAPTURE IN. Press Start Capture: the Mac runs the Nano's capture signal through the NAM model into CAPTURE IN, like a DAW. Unplug OUT 2R → INPUT afterwards (it feeds back in play mode)."
         }
     }
 
@@ -38,25 +40,20 @@ struct Step6CaptureView: View {
                     InfoRow(label: "Type / destination", value: "\(app.metadata.category.title) · \(app.metadata.target.title)")
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 6) {
-                    routingText
-                    if let raw = app.capture.captureInRaw {
-                        Text(String(format: "CAPTURE IN %.1f dB", NanoCommand.captureInDB(raw: raw)))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                VStack(alignment: .trailing, spacing: 2) {
+                    if let c = app.outputCalibration {
+                        Text("\(c.deviceName) (\(c.driveMode.shortTitle)) → CAPTURE IN")
+                    }
+                    Text("Real-time loop: OUT 2R → INPUT → USB In 1 → NAM → CAPTURE IN")
+                    if let raw = app.capture.captureInRaw ?? app.playback?.captureInRaw {
+                        Text(String(format: "CAPTURE IN gain %+.1f dB", NanoCommand.captureInDB(raw: raw)))
+                            .monospacedDigit()
                     }
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
         }
-    }
-
-    private var routingText: some View {
-        VStack(alignment: .trailing, spacing: 2) {
-            Text("USB In \(app.settings.sourceChannel) → NAM → USB Out \(app.settings.outputChannel)")
-            Text("OUT 1L → cable → CAPTURE IN")
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 
     // MARK: Phase
@@ -66,28 +63,13 @@ struct Step6CaptureView: View {
         switch app.capture.phase {
         case .idle:
             EmptyView()
-        case .preparing(let msg), .levelling(let msg), .saving(let msg):
+        case .preparing(let msg), .saving(let msg):
             StatusBadge(kind: .pending, text: msg)
+        case .streaming:
+            progressBlock(title: app.capture.stageLabel + (app.capture.attempt > 1 ? " (attempt \(app.capture.attempt))" : ""),
+                          value: app.capture.streamProgress, tint: Brand.orange)
         case .training:
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(app.capture.stageLabel).font(.headline)
-                    Spacer()
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(elapsedText(now: ctx.date)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    }
-                }
-                ProgressView(value: app.capture.progress)
-                    .tint(Brand.violet)
-                HStack(spacing: 0) {
-                    ForEach(["Calibration", "Profiling", "Neural network training", "Finalizing"], id: \.self) { stage in
-                        Text(stage)
-                            .font(.caption2)
-                            .foregroundStyle(stage == app.capture.stageLabel ? .primary : .tertiary)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-            }
+            progressBlock(title: app.capture.stageLabel, value: app.capture.progress, tint: Brand.violet)
         case .failed(let msg):
             StatusBadge(kind: .error, text: msg)
         case .cancelled:
@@ -97,6 +79,36 @@ struct Step6CaptureView: View {
         }
         if let warning = app.capture.warning {
             StatusBadge(kind: .warning, text: warning)
+        }
+    }
+
+    private func progressBlock(title: String, value: Double, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(elapsedText(now: ctx.date)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            ProgressView(value: value).tint(tint)
+            HStack(spacing: 0) {
+                ForEach(["Capture signal (≈50 s)", "Neural network training", "Save"], id: \.self) { stage in
+                    Text(stage)
+                        .font(.caption2)
+                        .foregroundStyle(isCurrent(stage) ? .primary : .tertiary)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private func isCurrent(_ stage: String) -> Bool {
+        switch app.capture.phase {
+        case .streaming: return stage.hasPrefix("Capture")
+        case .training: return stage.hasPrefix("Neural")
+        case .saving: return stage == "Save"
+        default: return false
         }
     }
 
@@ -110,11 +122,12 @@ struct Step6CaptureView: View {
 
     private var meters: some View {
         let m = app.audio.meters
+        let stats = app.capture.stats
         return Card {
             HStack(alignment: .top, spacing: 20) {
                 VStack(spacing: 8) {
-                    LevelMeterView(title: "USB input (test signal)", value: m.sourceDB)
-                    LevelMeterView(title: "Output → OUT 1L", value: m.outputDB)
+                    LevelMeterView(title: "Mac → CAPTURE IN", value: stats.loopOutputDB)
+                    LevelMeterView(title: "CAPTURE IN (USB In \(app.settings.captureInChannel), pre gain)", value: m.captureInDB)
                 }
                 VStack(spacing: 8) {
                     LevelMeterView(title: "Nano · CAPTURE IN", nanoRaw: app.ble.captureInMeter)
@@ -122,16 +135,15 @@ struct Step6CaptureView: View {
                 }
             }
             HStack(spacing: 16) {
-                dspStat("DSP", "\(Int(m.cpuLoad * 100)) %", ok: m.cpuLoad < 0.7)
-                dspStat("XRUN", "\(m.xruns + m.deviceOverloads)", ok: m.xruns + m.deviceOverloads == 0)
-                dspStat("Overload", "\(m.dspOverloads)", ok: m.dspOverloads == 0)
-                dspStat("Clip", "\(m.clips)", ok: m.clips == 0)
+                stat("Loop CPU", String(format: "%.0f%%", stats.loopCPU * 100), ok: stats.loopCPU < 0.8)
+                stat("Loop dropouts", "\(stats.loopXruns)", ok: stats.loopXruns == 0)
+                stat("USB dropouts", "\(m.totalDropouts)", ok: m.totalDropouts == 0)
                 Spacer()
             }
         }
     }
 
-    private func dspStat(_ label: String, _ value: String, ok: Bool) -> some View {
+    private func stat(_ label: String, _ value: String, ok: Bool) -> some View {
         HStack(spacing: 4) {
             Circle().fill(ok ? Color.green : Color.orange).frame(width: 6, height: 6)
             Text(label).foregroundStyle(.secondary)
@@ -144,13 +156,16 @@ struct Step6CaptureView: View {
 
     private var actions: some View {
         HStack {
-            if app.capture.phase.isActive {
+            if app.capture.canCancel {
                 Button(role: .destructive) {
                     app.capture.cancel(app: app)
                 } label: {
                     Label("Stop", systemImage: "stop.fill")
                 }
                 .controlSize(.large)
+            } else if case .training = app.capture.phase {
+                Text("The training cannot be stopped from the Mac.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button {
@@ -164,7 +179,7 @@ struct Step6CaptureView: View {
             .buttonStyle(.borderedProminent)
             .tint(Brand.pink)
             .controlSize(.large)
-            .disabled(app.capture.phase.isActive || !app.hardwareReady || app.audio.loadedModel == nil || !app.metadata.isNameValid)
+            .disabled(app.capture.phase.isActive || !app.hardwareReady || !app.playbackReady || !app.metadata.isNameValid)
         }
     }
 
@@ -184,11 +199,18 @@ struct Step6CaptureView: View {
                 .font(.system(size: 64))
                 .foregroundStyle(Brand.gradient)
             Text("Capture complete").font(.largeTitle.weight(.semibold))
+            Text("Unplug the OUT 2R → INPUT cable before playing: it feeds back in play mode.")
+                .font(.callout).foregroundStyle(.orange)
             Text(summary)
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 560)
+            if let latency = app.capture.stats.loopLatencyMs {
+                Text(String(format: "Real-time loop latency %.1f ms", latency)
+                     + (app.capture.stats.part2OffsetSamples.map { String(format: " · the Nano's mid-signal gap %+.1f ms (followed live)", Double($0) / 48) } ?? "") + ".")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if let warning = app.capture.warning {
                 StatusBadge(kind: .warning, text: warning).frame(maxWidth: 560)
             }
@@ -199,10 +221,15 @@ struct Step6CaptureView: View {
                     Label("Capture another .nam file", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .buttonStyle(.borderedProminent)
+                Button {
+                    openWindow(id: "listen")
+                } label: {
+                    Label("A/B with the original .nam…", systemImage: "headphones")
+                }
                 Button("Quit") { NSApp.terminate(nil) }
             }
             .controlSize(.large)
-            Text("USB, Bluetooth and cable stay verified: you restart from step 4.")
+            Text("USB, Bluetooth and calibration are kept: you restart from step 4.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()

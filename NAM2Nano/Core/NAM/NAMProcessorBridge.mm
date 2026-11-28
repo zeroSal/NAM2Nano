@@ -4,7 +4,10 @@
 
 #include <exception>
 #include <memory>
+#include <cmath>
+#include <cstring>
 #include <string>
+#include <vector>
 
 #include "Engine/NAMEngine.hpp"
 
@@ -117,6 +120,58 @@ static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
 }
 
 - (void *)engineHandle { return _engine.get(); }
+
+@end
+
+@implementation NAMOfflineRenderer
+
++ (nullable NSData *)renderModelAtPath:(NSString *)path
+                                 input:(NSData *)input
+                           inputGainDB:(float)inputGainDB
+                          outputGainDB:(float)outputGainDB
+                            loadResult:(NAMModelLoadResult **)loadResult
+                                 error:(NSError **)error {
+    try {
+        constexpr int kBlock = 4096;
+        nam2nano::Engine engine(48000.0, kBlock);
+        const auto info = engine.loadModel(std::string(path.fileSystemRepresentation));
+        if (loadResult) *loadResult = [[NAMModelLoadResult alloc] initWithInfo:info];
+        engine.setInputGainDB(inputGainDB);
+        engine.setOutputGainDB(outputGainDB);
+        engine.setOutputMuted(false);
+        engine.setProcessThroughModel(true);
+
+        // Let the gain smoothers settle (and the model see silence) before the real signal.
+        std::vector<float> pre(9600, 0.0f), junk(9600, 0.0f);
+        engine.processMono(pre.data(), junk.data(), static_cast<int>(pre.size()));
+
+        const size_t n = input.length / sizeof(float);
+        const int latency = info.resampling ? static_cast<int>(std::lround(info.resamplerLatencyMs * 48.0)) : 0;
+        std::vector<float> in(n + static_cast<size_t>(latency), 0.0f);
+        std::memcpy(in.data(), input.bytes, n * sizeof(float));
+        std::vector<float> out(in.size(), 0.0f);
+        size_t offset = 0;
+        while (offset < in.size()) {
+            const int chunk = static_cast<int>(std::min<size_t>(kBlock, in.size() - offset));
+            engine.processMono(in.data() + offset, out.data() + offset, chunk);
+            offset += static_cast<size_t>(chunk);
+        }
+        return [NSData dataWithBytes:out.data() + latency length:n * sizeof(float)];
+    } catch (const std::exception &e) {
+        if (error) {
+            *error = [NSError errorWithDomain:NAMBridgeErrorDomain
+                                         code:3
+                                     userInfo:@{NSLocalizedDescriptionKey : [NSString stringWithUTF8String:e.what()]}];
+        }
+    } catch (...) {
+        if (error) {
+            *error = [NSError errorWithDomain:NAMBridgeErrorDomain
+                                         code:4
+                                     userInfo:@{NSLocalizedDescriptionKey : @"Unknown error while rendering the model"}];
+        }
+    }
+    return nil;
+}
 
 @end
 

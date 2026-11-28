@@ -6,10 +6,16 @@ struct NanoDiagramView: View {
 
     enum CableState: Equatable { case idle, testing, ok, failed }
 
+    /// Which patch the cabling view shows.
+    enum Patch: Equatable {
+        /// Mac headphone jack → CAPTURE IN: the NAM-processed signal during captures.
+        case macOutput
+    }
+
     enum Mode: Equatable {
         case usb(connected: Bool)
         case pairing(connected: Bool)
-        case cabling(CableState)
+        case cabling(Patch, CableState)
     }
 
     let mode: Mode
@@ -48,7 +54,7 @@ struct NanoDiagramView: View {
         switch mode {
         case .usb: return "Nano Cortex connected to the Mac over USB-C"
         case .pairing: return "Hold both footswitches for Bluetooth pairing"
-        case .cabling: return "Jack cable from OUT 1L to CAPTURE IN"
+        case .cabling(.macOutput, _): return "Cable from the Mac headphone jack to CAPTURE IN"
         }
     }
 
@@ -59,7 +65,7 @@ struct NanoDiagramView: View {
         drawBody(&ctx, t: t)
         drawJacks(&ctx)
         drawFootswitches(&ctx, t: t)
-        if case .cabling(let state) = mode { drawPatchCable(&ctx, state: state, t: t) }
+        if case .cabling(let patch, let state) = mode { drawPatchCable(&ctx, patch: patch, state: state, t: t) }
     }
 
     private func drawBody(_ ctx: inout GraphicsContext, t: Double) {
@@ -119,7 +125,7 @@ struct NanoDiagramView: View {
         switch mode {
         case .usb: return jack == "USB-C"
         case .pairing: return false
-        case .cabling: return jack == "OUT 1L" || jack == "CAPTURE IN"
+        case .cabling(.macOutput, _): return jack == "CAPTURE IN"
         }
     }
 
@@ -189,7 +195,13 @@ struct NanoDiagramView: View {
         case .usb(let c): connected = c
         default: connected = true
         }
-        let emphasis: Double = { if case .usb = mode { return 1 } else { return 0.35 } }()
+        let emphasis: Double = {
+            switch mode {
+            case .usb: return 1
+            case .cabling(.macOutput, _): return 0.8
+            default: return 0.35
+            }
+        }()
 
         if let laptop = ctx.resolveSymbol(id: Sym.laptop) {
             var l = ctx
@@ -208,11 +220,11 @@ struct NanoDiagramView: View {
         ctx.stroke(cable, with: .color(color.opacity(emphasis)), style: style)
     }
 
-    private func drawPatchCable(_ ctx: inout GraphicsContext, state: CableState, t: Double) {
+    private func drawPatchCable(_ ctx: inout GraphicsContext, patch: Patch, state: CableState, t: Double) {
         let top = Self.bodyRect.minY - 10
-        let start = CGPoint(x: 245, y: top - 12)
+        let start = CGPoint(x: 30, y: 196)   // headphone jack on the laptop's side
+        let c1 = CGPoint(x: -10, y: 10)
         let end = CGPoint(x: 345, y: top - 12)
-        let c1 = CGPoint(x: 245, y: 10)
         let c2 = CGPoint(x: 345, y: 10)
 
         var path = Path()
@@ -228,8 +240,8 @@ struct NanoDiagramView: View {
         ctx.stroke(path, with: .color(.black.opacity(0.35)), style: StrokeStyle(lineWidth: 9, lineCap: .round))
         ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 6, lineCap: .round))
 
-        // Plugs (TS): sleeve + tip into each jack
-        for x in [CGFloat(245), CGFloat(345)] {
+        // Plugs: sleeve + tip into each Nano jack
+        for x in [CGFloat(345)] {
             ctx.fill(Path(roundedRect: CGRect(x: x - 7, y: top - 16, width: 14, height: 14), cornerRadius: 3),
                      with: .color(Color(white: 0.2)))
             ctx.fill(Path(CGRect(x: x - 3, y: top - 3, width: 6, height: 5)), with: .color(Color(white: 0.8)))
@@ -249,13 +261,13 @@ struct NanoDiagramView: View {
 
         let label: String
         switch state {
-        case .idle: label = "short TS cable"
-        case .testing: label = "pilot tone…"
-        case .ok: label = "loop OK"
+        case .idle: label = "3.5 mm → jack / XLR"
+        case .testing: label = "measuring…"
+        case .ok: label = "OK"
         case .failed: label = "no signal"
         }
         ctx.draw(Text(label).font(.system(size: 10, weight: .semibold)).foregroundColor(color),
-                 at: CGPoint(x: 295, y: 44))
+                 at: CGPoint(x: 200, y: 30))
     }
 
     private func cubic(_ p0: CGPoint, _ p1: CGPoint, _ p2: CGPoint, _ p3: CGPoint, _ tt: Double) -> CGPoint {
@@ -274,7 +286,7 @@ struct NanoDiagramView: View {
     VStack {
         NanoDiagramView(mode: .usb(connected: false))
         NanoDiagramView(mode: .pairing(connected: false))
-        NanoDiagramView(mode: .cabling(.testing))
+        NanoDiagramView(mode: .cabling(.macOutput, .testing))
     }
     .padding()
     .frame(width: 520, height: 900)

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 final class AppState {
 
     enum Step: Int, CaseIterable, Identifiable, Comparable {
-        case usb, bluetooth, cabling, nam, metadata, capture
+        case usb, bluetooth, calibration, nam, metadata, capture
 
         var id: Int { rawValue }
         static func < (a: Step, b: Step) -> Bool { a.rawValue < b.rawValue }
@@ -18,7 +18,7 @@ final class AppState {
             switch self {
             case .usb: return "USB-C"
             case .bluetooth: return "Bluetooth"
-            case .cabling: return "Cabling"
+            case .calibration: return "Calibration"
             case .nam: return ".nam file"
             case .metadata: return "Metadata"
             case .capture: return "Capture"
@@ -29,7 +29,7 @@ final class AppState {
             switch self {
             case .usb: return "cable.connector"
             case .bluetooth: return "dot.radiowaves.left.and.right"
-            case .cabling: return "point.3.connected.trianglepath.dotted"
+            case .calibration: return "point.3.connected.trianglepath.dotted"
             case .nam: return "waveform.path.ecg"
             case .metadata: return "tag"
             case .capture: return "record.circle"
@@ -37,26 +37,25 @@ final class AppState {
         }
     }
 
-    enum CableCheck: Equatable {
-        case notRun
-        case running(String)
-        case finished(ContinuityResult)
-        case skipped
+    /// Progress of a long-running calibration task.
+    enum TaskState: Equatable {
+        case idle
+        case running(String, Double?)
+        case failed(String)
 
-        var passed: Bool {
-            switch self {
-            case .finished(let r): return r.isSuccess
-            case .skipped: return true
-            default: return false
-            }
-        }
+        var isRunning: Bool { if case .running = self { return true } else { return false } }
+    }
+
+    struct LoadedStimulus {
+        var ref: StimulusReference
+        var samples: [Float]
     }
 
     enum ModelLoad: Equatable {
         case none
         case parsing
-        case loading
-        case loaded(sampleRate: Double, resampling: Bool, latencyMs: Double)
+        case rendering
+        case ready
         case failed(String)
     }
 
@@ -68,18 +67,26 @@ final class AppState {
     let audio: NanoAudioEngine
     let ble: NanoBLEManager
     let capture = CaptureSession()
-    let calibrator: SignalCalibrator
+    let calibrator: CaptureCalibrator
+    let listen = ListenController()
 
-    var cableCheck: CableCheck = .notRun
     private(set) var audioError: String?
+
+    private(set) var stimulus: LoadedStimulus?
+    private(set) var outputCalibration: OutputPathCalibration?
+    private(set) var stimulusTask: TaskState = .idle
+    private(set) var outputTask: TaskState = .idle
 
     private(set) var namInfo: NAMModelInfo?
     private(set) var modelLoad: ModelLoad = .none
     private(set) var gainStaging: GainStaging?
+    private(set) var playback: PreparedPlayback?
     var metadata = NanoCaptureMetadata()
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var audioStartTask: Task<Bool, Never>?
+    @ObservationIgnored private var prepareTask: Task<Void, Never>?
+    @ObservationIgnored private var automation: Automation?
 
     init() {
         let settings = AppSettings()
@@ -88,27 +95,42 @@ final class AppState {
         self.settings = settings
         self.audio = audio
         self.ble = ble
-        self.calibrator = SignalCalibrator(audio: audio, ble: ble, settings: settings)
+        self.calibrator = CaptureCalibrator(audio: audio, ble: ble, settings: settings)
+        if let (ref, samples) = CalibrationStore.loadStimulus() { stimulus = LoadedStimulus(ref: ref, samples: samples) }
+        outputCalibration = CalibrationStore.loadOutputPath()
     }
 
     // MARK: Derived
 
     var usbReady: Bool { (deviceMonitor.nano?.isAt48k ?? false) && audio.runState.isRunning }
     var bleReady: Bool { ble.isReady }
-    var hardwareReady: Bool { usbReady && bleReady && cableCheck.passed }
+
+    var outputCalibrationValid: Bool {
+        guard let c = outputCalibration, let d = deviceMonitor.captureOutput else { return false }
+        return c.deviceUID == d.uid
+    }
+
+    var calibrationReady: Bool { stimulus != nil && outputCalibrationValid }
+    var hardwareReady: Bool { usbReady && bleReady && calibrationReady }
+    var calibrationBusy: Bool { stimulusTask.isRunning || outputTask.isRunning }
+
+    var playbackReady: Bool {
+        guard let p = playback else { return false }
+        return p.isValid(stimulus: stimulus?.ref, calibration: outputCalibration)
+    }
 
     func isSatisfied(_ s: Step) -> Bool {
         switch s {
         case .usb: return usbReady
         case .bluetooth: return bleReady
-        case .cabling: return cableCheck.passed
-        case .nam: if case .loaded = modelLoad { return namInfo != nil } else { return false }
+        case .calibration: return calibrationReady
+        case .nam: return namInfo != nil && playbackReady
         case .metadata: return metadata.isNameValid
         case .capture: if case .done = capture.phase { return true } else { return false }
         }
     }
 
-    var canContinue: Bool { isSatisfied(step) && step != .capture }
+    var canContinue: Bool { isSatisfied(step) && step != .capture && !calibrationBusy }
 
     /// A step is reachable when every previous step is satisfied.
     func isReachable(_ s: Step) -> Bool {
@@ -120,10 +142,15 @@ final class AppState {
     func onLaunch() {
         guard !started else { return }
         started = true
+        deviceMonitor.preferredOutputUID = settings.outputDeviceUID
         deviceMonitor.start()
-        applyRouting()
+        applyChannels()
         observeDevice()
         Task { await deviceChanged() }
+        if Automation.isEnabled {
+            automation = Automation(app: self)
+            automation?.start()
+        }
     }
 
     /// Reacts to the Nano appearing / disappearing on USB.
@@ -141,8 +168,9 @@ final class AppState {
 
     private func deviceChanged() async {
         guard let nano = deviceMonitor.nano else {
+            listen.stop()
             if audio.runState.isRunning {
-                if capture.phase.isActive { capture.cancel(app: self) }
+                if capture.canCancel { capture.cancel(app: self) }
                 audio.stop()
             }
             return
@@ -160,7 +188,7 @@ final class AppState {
         guard let nano = deviceMonitor.nano else { audioError = "Nano Cortex not connected."; return false }
         let task = Task { @MainActor () -> Bool in
             do {
-                self.applyRouting()
+                self.applyChannels()
                 try await self.audio.start(device: nano, bufferFrames: UInt32(self.settings.bufferFrames))
                 self.audioError = nil
                 return true
@@ -180,8 +208,12 @@ final class AppState {
         _ = await ensureAudioRunning()
     }
 
-    func applyRouting() {
-        audio.setRouting(sourceChannel: max(0, settings.sourceChannel - 1), outputChannel: max(0, settings.outputChannel - 1))
+    func applyChannels() {
+        audio.setChannels(captureIn: max(0, settings.captureInChannel - 1), marker: max(0, settings.markerChannel - 1))
+    }
+
+    func applyOutputDevice() {
+        deviceMonitor.preferredOutputUID = settings.outputDeviceUID
     }
 
     // MARK: Navigation
@@ -192,21 +224,24 @@ final class AppState {
     }
 
     func goBack() {
-        guard !capture.phase.isActive, let prev = Step(rawValue: step.rawValue - 1) else { return }
+        guard !capture.phase.isActive, !calibrationBusy, let prev = Step(rawValue: step.rawValue - 1) else { return }
         go(to: prev)
     }
 
     func go(to target: Step) {
-        guard isReachable(target), !capture.phase.isActive else { return }
+        guard isReachable(target), !capture.phase.isActive, !calibrationBusy else { return }
         step = target
         switch target {
         case .bluetooth:
             if !ble.isReady { ble.start() }
-        case .cabling:
+        case .calibration:
             Task { await ensureAudioRunning() }
+        case .nam:
+            if namInfo != nil, !playbackReady { preparePlayback() }
         case .metadata:
             if metadata.name.isEmpty, let info = namInfo { metadata = .prefilled(from: info) }
         case .capture:
+            listen.stop()   // the Mac output and the Nano must be free for the capture
             switch capture.phase {
             case .failed, .cancelled: capture.reset()
             default: break
@@ -216,65 +251,113 @@ final class AppState {
         }
     }
 
-    /// "Capture another .nam file": keep USB, BLE and cable verification, restart from step 4.
+    /// "Capture another .nam file": keep USB, BLE and calibration, restart from step 4.
     func captureAnother() {
         capture.reset()
-        audio.goSilent()
-        audio.unloadModel()
         namInfo = nil
         modelLoad = .none
         gainStaging = nil
+        playback = nil
         metadata = NanoCaptureMetadata()
         step = .nam
     }
 
-    // MARK: Step 3
+    // MARK: Step 3 — calibration
 
-    func runCableCheck() {
-        guard !(cableCheckIsRunning) else { return }
-        cableCheck = .running("Preparing…")
+    func recordStimulus() {
+        guard !calibrationBusy else { return }
+        stimulusTask = .running("Preparing…", nil)
         Task {
             guard await ensureAudioRunning() else {
-                cableCheck = .finished(.failed(audioError ?? "Audio unavailable"))
+                stimulusTask = .failed(audioError ?? "Audio unavailable")
                 return
             }
-            let result = await calibrator.runContinuityTest { [weak self] message in
-                self?.cableCheck = .running(message)
+            do {
+                let (ref, samples) = try await calibrator.recordStimulus { [weak self] msg, p in
+                    self?.stimulusTask = .running(msg, p)
+                }
+                stimulus = LoadedStimulus(ref: ref, samples: samples)
+                stimulusTask = .idle
+                playback = nil
+            } catch {
+                stimulusTask = .failed(error.localizedDescription)
             }
-            cableCheck = .finished(result)
         }
     }
 
-    var cableCheckIsRunning: Bool { if case .running = cableCheck { return true } else { return false } }
+    func calibrateOutput() {
+        guard !calibrationBusy else { return }
+        guard let device = deviceMonitor.captureOutput else {
+            outputTask = .failed("No output device: plug the cable into the Mac's headphone jack (or choose a device in Settings).")
+            return
+        }
+        outputTask = .running("Preparing…", nil)
+        Task {
+            guard await ensureAudioRunning() else {
+                outputTask = .failed(audioError ?? "Audio unavailable")
+                return
+            }
+            do {
+                outputCalibration = try await calibrator.calibrateOutput(device: device) { [weak self] msg, p in
+                    self?.outputTask = .running(msg, p)
+                }
+                outputTask = .idle
+                playback = nil
+            } catch {
+                outputTask = .failed(error.localizedDescription)
+            }
+        }
+    }
 
-    func skipCableCheck() { cableCheck = .skipped }
-
-    // MARK: Step 4
+    // MARK: Step 4 — model
 
     func selectNAM(url: URL) {
         guard !capture.phase.isActive else { return }
         modelLoad = .parsing
         namInfo = nil
         gainStaging = nil
+        playback = nil
         metadata = NanoCaptureMetadata()
         Task {
             do {
                 let info = try await Task.detached(priority: .userInitiated) { try NAMParser.parse(url: url) }.value
                 namInfo = info
                 gainStaging = GainStaging.compute(for: info, settings: settings)
-                modelLoad = .loading
-                audio.goSilent()
-                let result = try await audio.loadModel(at: url)
-                modelLoad = .loaded(sampleRate: result.modelSampleRate, resampling: result.resampling,
-                                    latencyMs: result.resamplerLatencyMs)
+                preparePlayback()
             } catch {
                 modelLoad = .failed(error.localizedDescription)
             }
         }
     }
 
+    /// Renders the stored capture signal through the model and compensates it for the output path.
+    func preparePlayback() {
+        guard let info = namInfo, let stim = stimulus, let cal = outputCalibration else { return }
+        let staging = GainStaging.compute(for: info, settings: settings)
+        gainStaging = staging
+        modelLoad = .rendering
+        playback = nil
+        prepareTask?.cancel()
+        let url = info.fileURL
+        let target = settings.captureInTargetPeakDB
+        prepareTask = Task {
+            do {
+                let prepared = try await Task.detached(priority: .userInitiated) {
+                    try PlaybackPreparer.prepare(modelURL: url, stimulus: stim.samples, stimulusRef: stim.ref,
+                                                 calibration: cal, inputTrimDB: staging.inputTrimDB, targetPeakDB: target)
+                }.value
+                if Task.isCancelled { return }
+                playback = prepared
+                modelLoad = .ready
+            } catch {
+                if Task.isCancelled { return }
+                modelLoad = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     func recomputeGainStaging() {
-        if let info = namInfo { gainStaging = GainStaging.compute(for: info, settings: settings) }
+        if namInfo != nil { preparePlayback() }
     }
 
     func chooseNAMWithPanel() {

@@ -91,8 +91,8 @@ struct AudioMonitorView: View {
                 LevelMeterView(title: channelTitle(index), value: db)
             }
             Divider()
-            LevelMeterView(title: "Output → USB Out \(app.settings.outputChannel)", value: app.audio.meters.outputDB)
-            Text("During a capture the test signal should be on In \(app.settings.sourceChannel). Change it in Settings (⌘,) if needed.")
+            LevelMeterView(title: "Mac → CAPTURE IN", value: app.audio.meters.playerDB)
+            Text("CAPTURE IN is streamed on In \(app.settings.captureInChannel); In \(app.settings.markerChannel) drops to silence when a capture starts. Change them in Settings (⌘,) if needed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -103,8 +103,8 @@ struct AudioMonitorView: View {
     private func channelTitle(_ index: Int) -> String {
         let n = index + 1
         var tags: [String] = []
-        if n == app.settings.sourceChannel { tags.append("NAM source") }
-        if n == app.settings.loopMonitorChannel { tags.append("monitor OUT 1L") }
+        if n == app.settings.captureInChannel { tags.append("CAPTURE IN") }
+        if n == app.settings.markerChannel { tags.append("start marker") }
         return "In \(n)" + (tags.isEmpty ? "" : " · " + tags.joined(separator: ", "))
     }
 }

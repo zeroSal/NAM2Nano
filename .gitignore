@@ -8,6 +8,8 @@ NAM2Nano.xcodeproj/
 DerivedData/
 build/
 Tools/engine_test/build/
+Tools/nam_render/build/
+Tools/reamp_compare/reamp_compare
 *.xcuserstate
 xcuserdata/
 .DS_Store

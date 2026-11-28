@@ -24,6 +24,23 @@ final class AudioDeviceMonitor {
 
     private(set) var nano: AudioDeviceInfo?
     private(set) var allDevices: [AudioDeviceInfo] = []
+    /// Mac output wired to CAPTURE IN: `preferredOutputUID` if present, otherwise the built-in headphone jack.
+    private(set) var captureOutput: AudioDeviceInfo?
+    /// Empty string = automatic (built-in headphone jack).
+    var preferredOutputUID: String = "" { didSet { if oldValue != preferredOutputUID { refresh() } } }
+
+    static let builtInHeadphonesUID = "BuiltInHeadphoneOutputDevice"
+
+    /// Output devices usable for CAPTURE IN (the Nano itself is excluded: its USB playback is muted in capture mode)
+    /// and for listening. The app's own private aggregate ("NAM2Nano Listen") is visible to this process only
+    /// and is never a valid choice.
+    var outputCandidates: [AudioDeviceInfo] {
+        allDevices.filter {
+            $0.outputChannels > 0 && !$0.name.lowercased().contains(Self.nanoNameMatch) && !$0.uid.hasPrefix(Self.ownDevicePrefix)
+        }
+    }
+
+    static let ownDevicePrefix = "com.nam2nano."
     private(set) var lastError: String?
 
     @ObservationIgnored private var devicesListener: AudioObjectPropertyListenerBlock?
@@ -55,6 +72,13 @@ final class AudioDeviceMonitor {
             nano = found
         }
         watchSampleRate(of: nano?.id)
+        let outputs = outputCandidates
+        if !preferredOutputUID.isEmpty {
+            captureOutput = outputs.first { $0.uid == preferredOutputUID }
+        } else {
+            captureOutput = outputs.first { $0.uid == Self.builtInHeadphonesUID }
+                ?? outputs.first { $0.uid.lowercased().contains("headphone") }
+        }
     }
 
     private func watchSampleRate(of device: AudioDeviceID?) {
