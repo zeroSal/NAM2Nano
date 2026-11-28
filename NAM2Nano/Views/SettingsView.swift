@@ -23,17 +23,14 @@ struct SettingsView: View {
                 Text("Full volume gives the best signal-to-noise ratio. Changing device, cable or volume requires calibrating the output again (step 3 B).")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Section("Nano USB channels") {
+            Section("Nano Cortex USB channels") {
                 Picker("CAPTURE IN monitor", selection: $settings.captureInChannel) {
-                    ForEach(1...inCount, id: \.self) { Text("In \($0)").tag($0) }
-                }
-                Picker("Capture start marker", selection: $settings.markerChannel) {
                     ForEach(1...inCount, id: \.self) { Text("In \($0)").tag($0) }
                 }
                 Picker("Buffer", selection: $settings.bufferFrames) {
                     ForEach(AppSettings.bufferChoices, id: \.self) { Text("\($0) samples").tag($0) }
                 }
-                Text("Firmware 2.3.0: In 2 carries CAPTURE IN (pre gain); In 3 drops to digital silence when the capture signal starts.")
+                Text("Firmware 2.3.0: In 1 = INPUT (the capture signal via the OUT 2R → INPUT cable), In 2 = CAPTURE IN (pre gain).")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Levels and sync") {
@@ -46,9 +43,9 @@ struct SettingsView: View {
                     TextField("", value: $settings.captureInTargetPeakDB, format: .number.precision(.fractionLength(1)))
                         .frame(width: 70)
                 }
-                Toggle("Retry automatically if the Nano reports a too hot / too low signal", isOn: $settings.autoRetryLevel)
+                Toggle("Retry automatically if the Nano Cortex reports a too hot / too low signal", isOn: $settings.autoRetryLevel)
             }
-            Section("Advanced · Nano capture signal") {
+            Section("Advanced · Nano Cortex capture sound") {
                 stimulusSection
             }
             Section {
@@ -67,15 +64,13 @@ struct SettingsView: View {
         .padding(.vertical, 8)
         .onChange(of: settings.outputDeviceUID) { _, _ in app.applyOutputDevice() }
         .onChange(of: settings.captureInChannel) { _, _ in app.applyChannels() }
-        .onChange(of: settings.markerChannel) { _, _ in app.applyChannels() }
         .onChange(of: settings.bufferFrames) { _, _ in Task { await app.restartAudio() } }
         .onChange(of: settings.applyInputCalibration) { _, _ in app.recomputeGainStaging() }
         .onChange(of: settings.stimulusReferenceDBu) { _, _ in app.recomputeGainStaging() }
         .onChange(of: settings.captureInTargetPeakDB) { _, _ in app.recomputeGainStaging() }
     }
 
-    /// One-time recording of the Nano's own capture signal (moved out of step 3: it uses a different cable
-    /// from every capture and is only needed again after a firmware update).
+    /// One-time recording of the Nano's own capture signal (only needed again after a firmware update).
     @ViewBuilder
     private var stimulusSection: some View {
         if let s = app.stimulus {
@@ -85,14 +80,14 @@ struct SettingsView: View {
                     .monospacedDigit()
             }
         } else {
-            Text("Not recorded yet: captures need it.").foregroundStyle(.orange)
+            Text("Not recorded yet: you need it before your first capture.").foregroundStyle(.orange)
         }
-        Text("The app records the Nano's capture signal once and reuses it for every capture. Record it again only after a Nano firmware update. Temporary cable: **OUT 2R (CAPTURE OUT) → CAPTURE IN**, BOOST off, preset without noise gate; Bluetooth connected. About 3½ minutes (the Nano finishes its training before it can be left). Then put the cable back on the Mac headphone jack.")
+        Text("Needed once, and again after a Nano Cortex firmware update. Unplug the guitar, connect a short cable from **OUT 2R** to **INPUT**, keep the headphone cable in CAPTURE IN, then press Record. About a minute. Unplug the short cable afterwards.")
             .font(.caption).foregroundStyle(.secondary)
         switch app.stimulusTask {
         case .running(let msg, let p):
             StatusBadge(kind: .pending, text: msg)
-            if let p { ProgressView(value: p).tint(Brand.violet) }
+            if let p { ProgressView(value: p).tint(Brand.accent) }
         case .failed(let msg):
             StatusBadge(kind: .error, text: msg)
         case .idle:
@@ -100,11 +95,11 @@ struct SettingsView: View {
         }
         HStack {
             Spacer()
-            Button(app.stimulus == nil ? "Record capture signal" : "Record again") { app.recordStimulus() }
+            Button(app.stimulus == nil ? "Record" : "Record again") { app.recordStimulus() }
                 .disabled(app.calibrationBusy || !app.usbReady || !app.bleReady || app.capture.phase.isActive)
         }
         if !app.bleReady {
-            Text("Needs Bluetooth: connect the Nano in step 2 first.").font(.caption).foregroundStyle(.secondary)
+            Text("Needs Bluetooth: connect the Nano Cortex in step 2 first.").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

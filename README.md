@@ -42,9 +42,8 @@ zero underruns, and model hot-swap while rendering (also clean under ThreadSanit
 
 | When | Cable |
 |---|---|
-| Once (step 3A) | short jack cable **OUT 2R (CAPTURE OUT) → CAPTURE IN** |
-| Calibration (step 3B) and captures (step 6) | **Mac headphone jack (3.5 mm) → CAPTURE IN** (to 6.35 mm jack or to XLR; a TRS→XLR cable is driven balanced) |
-| Captures (step 6) | plus a short jack cable **OUT 2R → INPUT** (guitar unplugged). Remove it afterwards: in play mode it feeds back |
+| Always (step 3 output calibration, captures) | **Mac headphone jack (3.5 mm) → CAPTURE IN** (to 6.35 mm jack or to XLR; a TRS→XLR cable is driven balanced) |
+| Captures (step 6) and the one-time capture-signal recording (Settings → Advanced) | plus a short jack cable **OUT 2R → INPUT** (guitar unplugged). Remove it afterwards: in play mode it feeds back |
 
 ## Architecture
 
@@ -53,8 +52,8 @@ zero underruns, and model hot-swap while rendering (also clean under ThreadSanit
 | App / state machine | `App/AppState.swift`, `App/AppSettings.swift` | `@Observable`; a step unlocks only after its check passes |
 | USB / CoreAudio | `Core/Audio/AudioDeviceMonitor.swift` | Nano + output device (built-in headphones by default) |
 | Audio engines | `Core/Audio/NanoAudioEngine.swift` | Nano input AUHAL + `OutputPlayer` on the Mac output (calibration) |
-| Link | `Core/Capture/Link/CaptureLink.{h,cpp}` | frame counters, In 2 + In 1 recorder, In 3 marker, test playback |
-| Calibration | `Core/Capture/CaptureCalibrator.swift` | capture-mode control, stimulus recording, output path (wiring, polarity, level, response, drift) |
+| Link | `Core/Capture/Link/CaptureLink.{h,cpp}` | frame counters, In 2 + In 1 recorder, test playback |
+| Calibration | `Core/Capture/CaptureCalibrator.swift` | capture-mode control, capture-signal recording from In 1, output path (wiring, polarity, level, response, drift) |
 | Gain staging | `Core/Capture/PlaybackPreparer.swift`, `Core/NAM/NAMProcessorBridge.mm` | offline NAM render of the capture signal → output scale, CAPTURE IN gain, path-EQ FIR |
 | Real-time loop | `Core/Capture/RealtimeCaptureLoop.swift`, `Core/Listen/LiveMonitor.mm` | private aggregate (Nano clock, output drift-compensated): In 1 → NAM → DC block → FIR → scale → L/−L |
 | Capture | `Core/Capture/CaptureSession.swift`, `Core/Capture/In1Probe.swift` | loop → capture mode → In 1 check (restart if missing) → training → save; diagnostics |
@@ -71,7 +70,7 @@ compares reamp recordings of a capture with the model (1/3-octave shape per leve
 ## Hardware notes (firmware 2.3.0)
 
 USB In 2 = CAPTURE IN (pre gain, always streamed); In 3/4 = processed OUT 1L/2R, digital zero while the
-Nano plays its capture signal (In 3 edge = start marker); USB Out 3 = reamp into INPUT; capture mode
+Nano plays its capture signal; USB Out 3 = reamp into INPUT; capture mode
 mutes USB playback. In 1 = INPUT: with the OUT 2R → INPUT cable it carries the capture signal (OUTPUT LEVEL
 set over BLE does not change it); on some starts it stays silent: the app checks and restarts.
 BLE sanity (93): 0 = no/low signal, 1 = too hot, 2 = OK. The second half of the capture signal starts after
@@ -83,8 +82,8 @@ See the "Implementation status" section of [PLAN.md](PLAN.md).
 
 ## Icon
 
-`Tools/generate_icon.py` (Pillow only) regenerates `AppIcon.appiconset`: a flat 1→3→1 neural network
-with an orange→violet→cyan gradient on graphite.
+`xcrun swift Tools/generate_icon.swift` (CoreGraphics, no dependencies) regenerates `AppIcon.appiconset`: a flat
+white 1→3→1 neural network on a graphite squircle. The UI uses the macOS accent colour, no gradients.
 
 ## Licenses
 

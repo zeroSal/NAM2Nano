@@ -1,11 +1,9 @@
 import SwiftUI
 
+/// The app's colours: the user's macOS accent colour (System Settings → Appearance) plus system colours.
+/// No gradients anywhere.
 enum Brand {
-    static let orange = Color(red: 1.0, green: 0.54, blue: 0.11)
-    static let pink = Color(red: 1.0, green: 0.28, blue: 0.47)
-    static let violet = Color(red: 0.59, green: 0.38, blue: 1.0)
-    static let cyan = Color(red: 0.16, green: 0.83, blue: 0.94)
-    static let gradient = LinearGradient(colors: [orange, pink, violet, cyan], startPoint: .leading, endPoint: .trailing)
+    static let accent = Color.accentColor
     static let panel = Color(nsColor: .controlBackgroundColor)
 }
 
@@ -99,5 +97,21 @@ struct InfoRow: View {
             Spacer(minLength: 0)
         }
         .font(.callout)
+    }
+}
+
+/// Collapsed "Details" section for technical information: the main UI stays simple.
+struct Details<Content: View>: View {
+    var title = "Details"
+    @ViewBuilder var content: Content
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 6) { content }
+                .padding(.top, 6)
+        } label: {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }

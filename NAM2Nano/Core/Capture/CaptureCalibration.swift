@@ -26,17 +26,13 @@ enum OutputDriveMode: Int, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// The Nano's own capture stimulus, recorded once through OUT 2R → CAPTURE IN (USB In 2).
-///
-/// The firmware plays the same ~49.6 s signal on every capture; USB In 3 drops to digital zero
-/// `edgeToOnset` frames before it starts, which is the sync marker used during real captures.
+/// The Nano's own capture signal, recorded once from USB In 1 (patch cable OUT 2R → INPUT; older recordings came
+/// from OUT 2R → CAPTURE IN on USB In 2, same level). The firmware plays the same ~49.6 s signal on every capture.
 struct StimulusReference: Codable, Equatable {
     var frames: Int
     /// Index (in the stored samples) of the stimulus onset: a short silent pre-roll precedes it.
     var onsetIndex: Int
-    /// Frames from the In 3 mute edge to the onset seen on USB In 2 (≈ 3390).
-    var edgeToOnset: Int
-    /// Index where the Nano muted CAPTURE IN at the end of its stimulus (nil for older recordings).
+    /// End of the signal (the stored samples stop there; nil for older recordings).
     var endIndex: Int?
     var peakDB: Double
     var outputLevelRaw: Int

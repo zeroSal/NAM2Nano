@@ -120,8 +120,8 @@ final class CaptureSession {
 
     var stageLabel: String {
         switch phase {
-        case .streaming: return "Sending the NAM capture signal"
-        case .training: return progress < 0.9 ? "Neural network training (on the Nano)" : "Finalizing"
+        case .streaming: return "Recording"
+        case .training: return progress < 0.9 ? "The Nano Cortex is learning the sound" : "Almost done"
         default: return ""
         }
     }
@@ -180,19 +180,19 @@ final class CaptureSession {
         let audio = app.audio
         let ble = app.ble
 
-        phase = .preparing("Checking the setup…")
+        phase = .preparing("Getting ready…")
         guard await app.ensureAudioRunning() else {
-            phase = .failed("Nano USB audio unavailable: \(audio.runState)")
+            phase = .failed("The Nano Cortex isn't connected over USB.")
             return
         }
-        guard ble.isReady else { phase = .failed("Bluetooth not connected to the Nano Cortex."); return }
+        guard ble.isReady else { phase = .failed("Bluetooth isn't connected: go back to step 2."); return }
         guard let stimulusRef = app.stimulus?.ref, let calibration = app.outputCalibration,
               let device = app.deviceMonitor.captureOutput, device.uid == calibration.deviceUID else {
-            phase = .failed("Step 3 calibration missing or done on another output device.")
+            phase = .failed("Please check the headphone cable again (step 3).")
             return
         }
         guard let playback = app.playback, playback.isValid(stimulus: stimulusRef, calibration: calibration) else {
-            phase = .failed("The capture signal is not prepared: go back to step 4.")
+            phase = .failed("Please choose the model again (step 4).")
             return
         }
 
@@ -207,13 +207,12 @@ final class CaptureSession {
                 let newRaw = PlaybackPreparer.captureInRaw(forDB: newDB)
                 if newRaw == gainRaw {
                     await fail(lastSanity == 1
-                        ? "The Nano still finds CAPTURE IN too hot at 0 dB gain. Lower the Mac output volume (Settings) and recalibrate."
-                        : "The Nano still finds CAPTURE IN too low at maximum gain. Check the cable/volume and recalibrate.", app: app)
+                        ? "The sound reaching the Nano Cortex is too loud. Lower the output volume in Settings, then check the cable again (step 3)."
+                        : "The sound reaching the Nano Cortex is too quiet. Check the headphone cable and the volume, then check the cable again (step 3).", app: app)
                     return
                 }
                 gainRaw = newRaw
-                warning = String(format: "Attempt %d: CAPTURE IN gain %+.1f dB after the Nano reported a %@ signal.",
-                                 n, NanoCommand.captureInDB(raw: gainRaw), lastSanity == 1 ? "too hot" : "too low")
+                warning = lastSanity == 1 ? "A bit too loud: adjusting the level and trying again." : "A bit too quiet: adjusting the level and trying again."
             }
             let result = await stream(app: app, playback: playback, stimulusRef: stimulusRef, calibration: calibration,
                                       device: device, gainRaw: gainRaw)
@@ -224,8 +223,8 @@ final class CaptureSession {
                 await app.calibrator.exitCaptureMode()
                 if n < maxAttempts { continue }
                 await fail(s == 1
-                    ? "The Nano reports the CAPTURE IN signal is too hot."
-                    : "The Nano reports no signal or too low a signal on CAPTURE IN.", app: app)
+                    ? "The sound reaching the Nano Cortex is too loud. Lower the output volume in Settings and try again."
+                    : "The Nano Cortex isn't getting enough sound. Check the headphone cable into CAPTURE IN and try again.", app: app)
                 return
             case .failed(let msg):
                 await fail(msg, app: app)
@@ -257,7 +256,7 @@ final class CaptureSession {
             await sleep(0.25)
             if Task.isCancelled { return }
             if !ble.isReady {
-                phase = .failed("Bluetooth connection lost during the training. The Nano may still finish: save it on the pedal.")
+                phase = .failed("Bluetooth disconnected. The Nano Cortex will finish by itself: save the capture on the pedal with SAVE.")
                 return
             }
             if flags.exitPressed {
@@ -265,7 +264,7 @@ final class CaptureSession {
                 return
             }
             if Date().timeIntervalSince(trainingStart) > 8 * 60 {
-                await fail("Timeout: the Nano did not finish training after 8 minutes.", app: app)
+                await fail("The Nano Cortex is taking too long. Check the pedal and try again.", app: app)
                 return
             }
         }
@@ -273,33 +272,33 @@ final class CaptureSession {
         // Save
         progress = 1
         let meta = app.metadata
-        phase = .saving("Saving to My Neural Captures…")
+        phase = .saving("Saving on the Nano Cortex…")
         ble.send(NanoCommand.saveCapture(name: meta.trimmedName, firmwareType: meta.category.firmwareType), label: "Save capture")
         let saveReply = await ble.waitFor(timeout: 12) { if case .saveResponse = $0 { return true } else { return false } }
         guard case .saveResponse(let ok, let captureID, let reason)? = saveReply else {
-            phase = .failed("The Nano did not confirm the save (no reply). You can save on the pedal by holding SAVE.")
+            phase = .failed("The Nano Cortex didn't confirm the save. You can save it on the pedal by holding SAVE.")
             return
         }
         guard ok else {
-            phase = .failed("The Nano rejected the save" + (reason.map { " (\($0))" } ?? "") + ". Name already in use or library full? You can still save on the pedal.")
+            phase = .failed("The Nano Cortex couldn't save it" + (reason.map { " (\($0))" } ?? "") + ". Maybe the name is taken or the library is full. You can still save it on the pedal.")
             return
         }
 
         var savedSlot: Int?
-        var summary = "\"\(meta.trimmedName)\" saved to My Neural Captures"
+        var summary = "\"\(meta.trimmedName)\" is saved on your Nano Cortex"
         if case .slot(let slot) = meta.target {
             if let captureID {
-                phase = .saving("Loading into slot \(CaptureTarget.bankSlotLabel(slot))…")
+                phase = .saving("Putting it in slot \(CaptureTarget.bankSlotLabel(slot))…")
                 ble.send(NanoCommand.setCaptureSlot(slot, captureID: captureID), label: "Capture → slot \(slot)")
                 let slotReply = await ble.waitFor(timeout: 8) { if case .slotResponse = $0 { return true } else { return false } }
                 if case .slotResponse(true)? = slotReply {
                     savedSlot = slot
-                    summary += " and loaded into slot \(CaptureTarget.bankSlotLabel(slot))"
+                    summary += ", in slot \(CaptureTarget.bankSlotLabel(slot))"
                 } else {
-                    summary += " (slot unchanged: the Nano did not confirm)"
+                    summary += " (the slot was not changed)"
                 }
             } else {
-                summary += " (slot unchanged: no capture id in the reply)"
+                summary += " (the slot was not changed)"
             }
         }
 
@@ -327,34 +326,34 @@ final class CaptureSession {
         stats = CaptureStats()
         streamProgress = 0
         guard let stim = app.stimulus?.samples, let nano = app.deviceMonitor.nano else {
-            return .failed("Capture signal or Nano USB device missing.")
+            return .failed("Record the Nano Cortex's capture sound first (Settings → Advanced).")
         }
 
-        phase = .preparing("Loading the model for the real-time loop…")
+        phase = .preparing("Getting ready…")
         do {
             try await rtLoop.prepareModel(url: playback.modelURL, inputTrimDB: playback.inputTrimDB)
         } catch {
-            return .failed("The model could not be loaded for the real-time loop: \(error.localizedDescription)")
+            return .failed("The model couldn't be loaded: \(error.localizedDescription)")
         }
         app.audio.player.stop()
-        phase = .preparing("Starting the real-time loop (\(device.name))…")
+        phase = .preparing("Getting ready…")
         do {
             try rtLoop.start(nanoUID: nano.uid, output: device, volume: calibration.volumeScalar,
                              fir: PlaybackPreparer.pathEQFIR(calibration: calibration), scale: playback.outputScale,
                              driveMode: Int(calibration.driveMode.clMode.rawValue), bufferFrames: 64)
         } catch {
-            return .failed("Cannot start the real-time loop on \(device.name): \(error.localizedDescription)")
+            return .failed("The Mac's headphone output didn't start: \(error.localizedDescription)")
         }
         defer { rtLoop.stop() }
 
-        // Start of the capture signal (pre-roll + 0.5 s of the 100 Hz tone): unique thanks to the onset edge.
+        // Start of the capture signal (pre-roll + the opening sweep): unique thanks to the onset edge.
         let template = Array(stim[0..<min(stim.count, stimulusRef.onsetIndex + 24_000)])
         let stimLength = stim.count - stimulusRef.onsetIndex
         let maxAttempts = 3
         for attempt in 1...maxAttempts {
-            phase = .preparing(attempt == 1 ? "Putting the Nano into capture mode…" : "Restarting the capture (attempt \(attempt))…")
+            phase = .preparing(attempt == 1 ? "Starting the Nano Cortex…" : "Starting the Nano Cortex again…")
             guard await app.calibrator.enterFreshCaptureMode(outputLevelRaw: 0, captureInRaw: gainRaw) else {
-                return .failed("The Nano did not enter capture mode. Try again or use the BLE Monitor (Debug menu).")
+                return .failed("The Nano Cortex didn't respond. Try again.")
             }
             captureInRaw = gainRaw
             if Task.isCancelled { return .cancelled }
@@ -386,9 +385,8 @@ final class CaptureSession {
             guard let in1Onset = onset else {
                 cleanup()
                 CLStopRecording(link)
-                warning = "The capture signal did not reach USB In 1 (attempt \(attempt)): restarted. Is the OUT 2R → INPUT cable in?"
                 guard await app.calibrator.exitCaptureMode() else {
-                    return .failed("The Nano's capture signal was missing on USB In 1 and the Nano did not leave capture mode.")
+                    return .failed("The Nano Cortex's sound didn't reach the Mac. Check the short cable from OUT 2R to INPUT and try again.")
                 }
                 continue
             }
@@ -397,7 +395,7 @@ final class CaptureSession {
             while true {
                 if Task.isCancelled { cleanup(); CLStopRecording(link); return .cancelled }
                 if let st = sanityWatch.status, st != 2 { cleanup(); CLStopRecording(link); return .sanity(st) }
-                if !ble.isReady { cleanup(); CLStopRecording(link); return .failed("Bluetooth connection lost.") }
+                if !ble.isReady { cleanup(); CLStopRecording(link); return .failed("Bluetooth disconnected. Reconnect and try again.") }
                 let m = rtLoop.readMeters()
                 stats.loopOutputDB = Float(max(-120, m.outDB))
                 stats.loopPeakDB = max(stats.loopPeakDB, m.outDB)
@@ -421,7 +419,7 @@ final class CaptureSession {
             CalibrationStore.saveDiagnostic(in1, name: "last-capture-in1")
             let ref = stimulusRef
             let probe = await Task.detached(priority: .userInitiated) {
-                In1Probe.analyze(in1: in1, stimulus: stim, ref: ref, edgeIdx: in1Onset - ref.edgeToOnset)
+                In1Probe.analyze(in1: in1, stimulus: stim, ref: ref, onset: in1Onset)
             }.value
             in1Probe = probe
             if let p1 = probe.part1Offset, let p2 = probe.part2Offset { stats.part2OffsetSamples = p2 - p1 }
@@ -459,9 +457,8 @@ final class CaptureSession {
             let status = sanityWatch.status
             cleanup()
             if let status, status != 2 { return .sanity(status) }
-            if status == nil, warning == nil { warning = "The Nano did not report its signal check; continuing." }
             return .ok
         }
-        return .failed("The Nano's capture signal did not reach USB In 1 in \(maxAttempts) attempts. Connect a patch cable from OUT 2R to INPUT (guitar unplugged) and retry.")
+        return .failed("The Nano Cortex's sound didn't reach the Mac. Connect a short cable from OUT 2R to INPUT (guitar unplugged) and try again.")
     }
 }

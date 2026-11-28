@@ -13,7 +13,6 @@ namespace
 {
 
 constexpr int kMaxChannels = 32;
-constexpr int kEdgeZeroRun = 256; // consecutive exact zeros on the marker channel
 
 void updatePeak(std::atomic<float>& slot, float v)
 {
@@ -34,7 +33,6 @@ struct Link
 
   // configuration
   std::atomic<int> captureInChannel{1};
-  std::atomic<int> markerChannel{2};
   std::atomic<int> driveMode{CLDriveBalanced};
   std::atomic<float> gain{1.0f};
 
@@ -50,16 +48,6 @@ struct Link
   std::atomic<bool> recording{false};
   std::atomic<int64_t> recordStart{-1};
   std::atomic<int> recorded{0};
-
-  // marker
-  std::atomic<uint32_t> edgeGeneration{0};
-  uint32_t edgeSeenGeneration = 0; // Nano thread
-  std::atomic<bool> edgeArmed{false};
-  std::atomic<int64_t> edgeFrame{-1};
-  int zeroRun = 0; // Nano thread
-  /// Marker channel carried a non-zero sample since arming. The edge is the transition signal → digital zero:
-  /// a run of zeros that was already there when arming (e.g. the preset's noise gate muting In 3) is no marker.
-  std::atomic<bool> markerSawSignal{false};
 
   // playback
   std::vector<float> playback;
@@ -84,41 +72,6 @@ struct Link
       for (int i = 0; i < frames; ++i)
         p = std::max(p, std::fabs(x[i]));
       updatePeak(channelPeaks[static_cast<size_t>(c)], p);
-    }
-
-    // marker edge
-    const uint32_t gen = edgeGeneration.load(std::memory_order_acquire);
-    if (gen != edgeSeenGeneration)
-    {
-      edgeSeenGeneration = gen;
-      zeroRun = 0;
-      markerSawSignal.store(false, std::memory_order_release);
-    }
-    const int mc = markerChannel.load(std::memory_order_relaxed);
-    if (edgeArmed.load(std::memory_order_acquire) && in && mc >= 0 && mc < numIn && in[mc])
-    {
-      const float* m = in[mc];
-      for (int i = 0; i < frames; ++i)
-      {
-        if (m[i] == 0.0f)
-        {
-          if (!markerSawSignal.load(std::memory_order_relaxed))
-            continue;
-          if (++zeroRun == kEdgeZeroRun)
-          {
-            const int64_t edge = base + i - (kEdgeZeroRun - 1);
-            edgeFrame.store(edge, std::memory_order_release);
-            edgeArmed.store(false, std::memory_order_release);
-            break;
-          }
-        }
-        else
-        {
-          zeroRun = 0;
-          if (!markerSawSignal.load(std::memory_order_relaxed))
-            markerSawSignal.store(true, std::memory_order_release);
-        }
-      }
     }
 
     // recording
@@ -250,11 +203,7 @@ extern "C" {
 CLHandle CLCreate(int maxRecordFrames, int maxPlaybackFrames) { return new Link(maxRecordFrames, maxPlaybackFrames); }
 void CLDestroy(CLHandle h) { delete L(h); }
 
-void CLSetChannels(CLHandle h, int captureInChannel, int markerChannel)
-{
-  L(h)->captureInChannel.store(captureInChannel);
-  L(h)->markerChannel.store(markerChannel);
-}
+void CLSetCaptureInChannel(CLHandle h, int captureInChannel) { L(h)->captureInChannel.store(captureInChannel); }
 
 bool CLSetPlayback(CLHandle h, const float* data, int frames)
 {
@@ -290,20 +239,6 @@ int CLRecordedFrames(CLHandle h) { return L(h)->recorded.load(std::memory_order_
 const float* CLRecordData(CLHandle h) { return L(h)->record.data(); }
 void CLSetAuxChannel(CLHandle h, int channel) { L(h)->auxChannel.store(channel); }
 const float* CLAuxRecordData(CLHandle h) { return L(h)->auxRecord.data(); }
-
-void CLArmEdge(CLHandle h)
-{
-  auto* l = L(h);
-  l->edgeFrame.store(-1);
-  l->edgeGeneration.fetch_add(1, std::memory_order_acq_rel);
-  l->edgeArmed.store(true, std::memory_order_release);
-}
-bool CLMarkerSawSignal(CLHandle h)
-{
-  return L(h)->markerSawSignal.load(std::memory_order_acquire);
-}
-void CLDisarmEdge(CLHandle h) { L(h)->edgeArmed.store(false); }
-int64_t CLEdgeFrame(CLHandle h) { return L(h)->edgeFrame.load(std::memory_order_acquire); }
 
 void CLStartPlaybackAt(CLHandle h, int64_t playerFrame)
 {

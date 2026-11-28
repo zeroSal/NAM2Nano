@@ -20,7 +20,7 @@ final class ListenController {
         var label: String {
             switch self {
             case .nam: return "A · NAM"
-            case .nano: return "B · Nano capture"
+            case .nano: return "B · Nano Cortex capture"
             case .dry: return "Dry DI"
             }
         }

@@ -219,7 +219,7 @@ func lit(_ l: [Double], base: [Double]) -> String {
             if let p = c.retrieveConnectedPeripherals(withServices: NanoBLEUUID.services).first {
                 log("Already-connected peripheral: \(p.name ?? "?")"); connect(p); return
             }
-            log("Scanning… (if nothing found: hold both footswitches on the Nano)")
+            log("Scanning… (if nothing found: hold EXIT + CAPTURE on the Nano for 1 s)")
             c.scanForPeripherals(withServices: nil)
         }
     }

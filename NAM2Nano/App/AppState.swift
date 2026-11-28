@@ -16,11 +16,11 @@ final class AppState {
 
         var title: String {
             switch self {
-            case .usb: return "USB-C"
+            case .usb: return "Connect"
             case .bluetooth: return "Bluetooth"
-            case .calibration: return "Calibration"
-            case .nam: return ".nam file"
-            case .metadata: return "Metadata"
+            case .calibration: return "Setup"
+            case .nam: return "Model"
+            case .metadata: return "Name"
             case .capture: return "Capture"
             }
         }
@@ -209,7 +209,7 @@ final class AppState {
     }
 
     func applyChannels() {
-        audio.setChannels(captureIn: max(0, settings.captureInChannel - 1), marker: max(0, settings.markerChannel - 1))
+        audio.setCaptureInChannel(max(0, settings.captureInChannel - 1))
     }
 
     func applyOutputDevice() {
@@ -273,7 +273,7 @@ final class AppState {
                 return
             }
             do {
-                let (ref, samples) = try await calibrator.recordStimulus { [weak self] msg, p in
+                let (ref, samples) = try await calibrator.recordStimulus(previous: stimulus.map { ($0.ref, $0.samples) }) { [weak self] msg, p in
                     self?.stimulusTask = .running(msg, p)
                 }
                 stimulus = LoadedStimulus(ref: ref, samples: samples)
@@ -288,7 +288,7 @@ final class AppState {
     func calibrateOutput() {
         guard !calibrationBusy else { return }
         guard let device = deviceMonitor.captureOutput else {
-            outputTask = .failed("No output device: plug the cable into the Mac's headphone jack (or choose a device in Settings).")
+            outputTask = .failed("Plug the cable into your Mac's headphone output.")
             return
         }
         outputTask = .running("Preparing…", nil)

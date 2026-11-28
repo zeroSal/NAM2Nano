@@ -73,13 +73,12 @@ struct WizardContainerView: View {
     private var hardwareStatus: some View {
         HStack(spacing: 14) {
             statusDot("USB", ok: app.usbReady)
-            statusDot("BLE", ok: app.bleReady)
-            statusDot("Calibration", ok: app.calibrationReady)
-            if app.audio.runState.isRunning {
-                let m = app.audio.meters
-                Text("Dropouts \(m.totalDropouts)")
+            statusDot("Bluetooth", ok: app.bleReady)
+            statusDot("Setup", ok: app.calibrationReady)
+            if app.audio.runState.isRunning, app.audio.meters.totalDropouts > 0 {
+                Text("Audio glitches: \(app.audio.meters.totalDropouts)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(m.totalDropouts == 0 ? Color.secondary : Color.orange)
+                    .foregroundStyle(.orange)
             }
         }
     }
@@ -116,7 +115,7 @@ struct StepIndicator: View {
                     VStack(spacing: 6) {
                         ZStack {
                             Circle()
-                                .fill(isCurrent ? AnyShapeStyle(Brand.gradient) : AnyShapeStyle(isDone ? Color.green.opacity(0.85) : Color.secondary.opacity(0.18)))
+                                .fill(isCurrent ? AnyShapeStyle(Brand.accent) : AnyShapeStyle(isDone ? Color.green.opacity(0.85) : Color.secondary.opacity(0.18)))
                                 .frame(width: 34, height: 34)
                             Image(systemName: isDone ? "checkmark" : step.symbol)
                                 .font(.system(size: 14, weight: .semibold))

@@ -88,8 +88,8 @@ private let nanoRenderCallback: AURenderCallback = { inRefCon, ioActionFlags, in
 
 /// CoreAudio input engine bound to the Nano Cortex USB device (fixed 48 kHz, Float32).
 ///
-/// The Nano streams CAPTURE IN on USB In 2 and the sync marker (In 3 → digital zero when the
-/// capture stimulus starts) even in capture mode; both feed the shared `CaptureLink`.
+/// The Nano streams INPUT on USB In 1 (the capture signal, via the OUT 2R → INPUT cable) and CAPTURE IN on
+/// USB In 2 even in capture mode; both are recorded by the shared `CaptureLink`.
 @MainActor
 @Observable
 final class NanoAudioEngine {
@@ -128,13 +128,13 @@ final class NanoAudioEngine {
         context.initialize(to: NanoRenderContext())
         context.pointee.link = link.handle
         player = OutputPlayer(link: link)
-        CLSetChannels(link.handle, 1, 2)
+        CLSetCaptureInChannel(link.handle, 1)
         CLSetAuxChannel(link.handle, 0) // USB In 1 (INPUT: the capture signal via OUT 2R → INPUT), recorded alongside CAPTURE IN
     }
 
-    /// 0-based channels of CAPTURE IN and of the sync marker.
-    func setChannels(captureIn: Int, marker: Int) {
-        CLSetChannels(link.handle, Int32(captureIn), Int32(marker))
+    /// 0-based channel of CAPTURE IN.
+    func setCaptureInChannel(_ captureIn: Int) {
+        CLSetCaptureInChannel(link.handle, Int32(captureIn))
     }
 
     // MARK: Lifecycle
@@ -216,7 +216,7 @@ final class NanoAudioEngine {
         let inChannels = max(0, device.inputChannels)
         let outChannels = max(1, device.outputChannels)
         guard inChannels >= 3 else {
-            throw NanoAudioEngineError.coreAudio("the Nano exposes only \(inChannels) USB inputs (need ≥ 3)", -1)
+            throw NanoAudioEngineError.coreAudio("the Nano Cortex exposes only \(inChannels) USB inputs (need ≥ 3)", -1)
         }
         let asbdSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         var inFormat = Self.floatFormat(channels: inChannels)

@@ -6,11 +6,11 @@ struct Step2BluetoothView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
             VStack(alignment: .leading, spacing: 16) {
-                StepHeader(title: "Bluetooth connection",
-                           instructions: "Hold both footswitches on the Nano Cortex at the same time to turn on Bluetooth: the app connects by itself. Bluetooth is used to start the capture, set levels and save the metadata.")
+                StepHeader(title: "Connect over Bluetooth",
+                           instructions: "On the Nano Cortex, hold EXIT and CAPTURE together for 1 second. The app connects by itself.")
                 status
                 if app.ble.isReady {
-                    Card {
+                    Details {
                         InfoRow(label: "Device", value: app.ble.peripheralName ?? "Nano Cortex")
                         InfoRow(label: "Firmware", value: app.ble.firmwareVersion ?? "not reported")
                     }
@@ -25,9 +25,7 @@ struct Step2BluetoothView: View {
                         EmptyView()
                     }
                 }
-                Text("If the Nano is connected to Cortex Cloud or another editor, close it: the pedal accepts only one Bluetooth connection.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                StatusBadge(kind: .warning, text: "Close Cortex Cloud or other editors first: the Nano Cortex talks to one app at a time.")
                 Spacer()
             }
             .frame(maxWidth: 360)
@@ -42,7 +40,7 @@ struct Step2BluetoothView: View {
     private var status: some View {
         switch app.ble.state {
         case .ready:
-            StatusBadge(kind: .ok, text: "Connected over Bluetooth (Firmware \(app.ble.firmwareVersion.map { "v\($0)" } ?? "unknown"))")
+            StatusBadge(kind: .ok, text: "Connected")
         case .failed(let why):
             StatusBadge(kind: .error, text: why)
         case .poweredOff, .unauthorized, .unsupported:

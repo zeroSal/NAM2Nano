@@ -35,13 +35,13 @@ final class NanoBLEManager: NSObject {
 
         var description: String {
             switch self {
-            case .idle: return "Bluetooth idle"
+            case .idle: return "Bluetooth paused"
             case .poweredOff: return "The Mac's Bluetooth is off"
             case .unauthorized: return "Bluetooth access denied (System Settings → Privacy)"
-            case .unsupported: return "Bluetooth LE not supported"
+            case .unsupported: return "This Mac's Bluetooth is not supported"
             case .scanning: return "Searching for the Nano Cortex…"
             case .connecting(let name): return "Connecting to \(name)…"
-            case .discovering(let what): return what
+            case .discovering: return "Connecting…"
             case .ready: return "Connected"
             case .failed(let why): return "Error: \(why)"
             }
@@ -338,7 +338,7 @@ extension NanoBLEManager: CBPeripheralDelegate {
             let matching = services.filter { NanoBLEUUID.services.contains($0.uuid) }
             if matching.isEmpty {
                 appendLog(.info, "Services found: \(services.map { $0.uuid.uuidString }.joined(separator: ", "))")
-                state = .failed("Service A002/A003 not found. Is this really a Nano Cortex?")
+                state = .failed("This doesn't look like a Nano Cortex. Try pairing again.")
                 return
             }
             for service in matching {
@@ -371,7 +371,7 @@ extension NanoBLEManager: CBPeripheralDelegate {
         MainActor.assumeIsolated {
             if let message {
                 // Typical when the pedal has not been put in pairing mode / pairing was refused.
-                state = .failed("Could not enable notifications (\(message)). Repeat pairing on the pedal.")
+                state = .failed("The connection didn't complete. Hold EXIT and CAPTURE again for 1 second.")
                 return
             }
             guard notifying else { return }

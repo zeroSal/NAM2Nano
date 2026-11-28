@@ -38,7 +38,7 @@ struct BLEMonitorView: View {
                             .foregroundStyle(.secondary)
                         Text(e.direction.rawValue)
                             .fontWeight(.bold)
-                            .foregroundStyle(e.direction == .tx ? Brand.orange : (e.direction == .rx ? Brand.cyan : .secondary))
+                            .foregroundStyle(e.direction == .tx ? Brand.accent : (e.direction == .rx ? Brand.accent : .secondary))
                         Text(e.label).frame(width: 190, alignment: .leading).lineLimit(1)
                         Text(e.hex).textSelection(.enabled).lineLimit(3)
                     }
@@ -83,7 +83,7 @@ struct AudioMonitorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Nano USB inputs").font(.headline)
+            Text("Nano Cortex USB inputs").font(.headline)
             if app.audio.inputChannelDB.isEmpty {
                 Text("Audio engine not running.").foregroundStyle(.secondary)
             }
@@ -92,7 +92,7 @@ struct AudioMonitorView: View {
             }
             Divider()
             LevelMeterView(title: "Mac → CAPTURE IN", value: app.audio.meters.playerDB)
-            Text("CAPTURE IN is streamed on In \(app.settings.captureInChannel); In \(app.settings.markerChannel) drops to silence when a capture starts. Change them in Settings (⌘,) if needed.")
+            Text("CAPTURE IN is streamed on In \(app.settings.captureInChannel); In 1 is INPUT (the capture signal with the OUT 2R → INPUT cable). Change them in Settings (⌘,) if needed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -104,7 +104,7 @@ struct AudioMonitorView: View {
         let n = index + 1
         var tags: [String] = []
         if n == app.settings.captureInChannel { tags.append("CAPTURE IN") }
-        if n == app.settings.markerChannel { tags.append("start marker") }
+        if n == 1 { tags.append("INPUT") }
         return "In \(n)" + (tags.isEmpty ? "" : " · " + tags.joined(separator: ", "))
     }
 }

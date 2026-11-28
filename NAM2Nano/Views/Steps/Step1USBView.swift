@@ -6,11 +6,11 @@ struct Step1USBView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
             VStack(alignment: .leading, spacing: 16) {
-                StepHeader(title: "USB-C connection",
-                           instructions: "Connect the Nano Cortex to the Mac with a USB-C cable and power it on. No DAW or external audio interface needed: the Nano is the audio interface.")
+                StepHeader(title: "Connect the Nano Cortex",
+                           instructions: "Plug the Nano Cortex into your Mac with a USB-C cable and switch it on.")
                 status
                 if let nano = app.deviceMonitor.nano {
-                    Card {
+                    Details {
                         InfoRow(label: "Device", value: nano.name)
                         InfoRow(label: "Sample rate", value: "\(Int(nano.nominalSampleRate)) Hz",
                                 highlight: nano.isAt48k ? .green : .orange)
@@ -38,14 +38,14 @@ struct Step1USBView: View {
                     Button("Retry") { Task { await app.restartAudio() } }
                 }
             } else if !nano.isAt48k {
-                StatusBadge(kind: .warning, text: app.deviceMonitor.lastError ?? "Setting the Nano to 48 kHz…")
+                StatusBadge(kind: .warning, text: app.deviceMonitor.lastError ?? "Getting the Nano Cortex ready…")
             } else if app.audio.runState.isRunning {
-                StatusBadge(kind: .ok, text: "Nano Cortex detected over USB (48 kHz)")
+                StatusBadge(kind: .ok, text: "Nano Cortex connected")
             } else {
-                StatusBadge(kind: .pending, text: "Starting the USB audio stream…")
+                StatusBadge(kind: .pending, text: "Getting the Nano Cortex ready…")
             }
         } else {
-            StatusBadge(kind: .pending, text: "Waiting for the Nano Cortex on USB…")
+            StatusBadge(kind: .pending, text: "Waiting for the Nano Cortex…")
         }
     }
 }

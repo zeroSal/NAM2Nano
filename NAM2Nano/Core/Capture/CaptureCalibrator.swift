@@ -6,7 +6,7 @@ enum CalibrationError: LocalizedError {
 }
 
 /// Capture-mode control over BLE plus the two one-off calibrations of step 3:
-///  1. recording the Nano's own capture stimulus (cable OUT 2R → CAPTURE IN);
+///  1. recording the Nano's own capture signal from USB In 1 (patch cable OUT 2R → INPUT);
 ///  2. measuring the Mac output → CAPTURE IN path (cable type, level, response, clock drift).
 @MainActor
 final class CaptureCalibrator {
@@ -90,114 +90,136 @@ final class CaptureCalibrator {
 
     // MARK: 1. Stimulus
 
-    /// Records the Nano's capture stimulus. Requires the patch cable OUT 2R (CAPTURE OUT) → CAPTURE IN.
-    /// Takes about 3½ minutes: the Nano insists on finishing its (useless) training before it can be left.
-    /// After CLArmEdge: waits up to 0.5 s for the marker channel to carry any signal. A channel that is already
-    /// digital zero (noise gate) would make the edge undetectable.
-    func markerIsLive() async -> Bool {
-        for _ in 0..<25 {
-            if CLMarkerSawSignal(link) { return true }
-            await sleep(0.02)
+    /// Records the Nano's capture signal from USB In 1, with the same cables as a capture: patch cable
+    /// OUT 2R → INPUT (guitar unplugged). On some starts the signal does not reach In 1: EXIT and start again.
+    /// About a minute: the recording is left with EXIT (CAPTURE IN gets nothing, so the Nano does not train).
+    /// `previous`: an earlier recording, used as the template to find the start (otherwise the opening sweep is detected).
+    func recordStimulus(previous: (StimulusReference, [Float])?,
+                        status: @escaping (String, Double?) -> Void) async throws -> (StimulusReference, [Float]) {
+        guard ble.isReady else { throw CalibrationError.message("Connect Bluetooth first (step 2).") }
+        guard audio.runState.isRunning else { throw CalibrationError.message("The Nano Cortex isn't connected over USB.") }
+
+        let maxAttempts = 3
+        for attempt in 1...maxAttempts {
+            status(attempt == 1 ? "Starting…" : "Trying again…", nil)
+            guard await enterFreshCaptureMode(outputLevelRaw: nil, captureInRaw: 0) else {
+                throw CalibrationError.message("The Nano Cortex didn't respond. Try again.")
+            }
+            let outputLevel = ble.outputLevelRaw ?? 172
+            CLStartRecording(link)
+            await sleep(0.4)
+            status("Starting…", 0)
+            ble.send(NanoCommand.startTraining, label: "Start training (capture-signal recording)")
+
+            // Onset of the capture signal on In 1 (whatever else INPUT carries before it, e.g. a decaying feedback tail).
+            var onset: Int?
+            var waited = 0.0
+            while onset == nil, waited < 5 {
+                await sleep(0.25); waited += 0.25
+                let n = Int(CLRecordedFrames(link))
+                guard n > 72_000 else { continue }
+                let in1 = Array(UnsafeBufferPointer(start: CLAuxRecordData(link), count: n))
+                if let (ref, samples) = previous {
+                    let template = Array(samples[0..<min(samples.count, ref.onsetIndex + 24_000)])
+                    if let f = SignalMath.locate(template, in: in1), f.ncc > 0.9 { onset = f.index + ref.onsetIndex }
+                } else {
+                    onset = in1.withUnsafeBufferPointer { Self.sweepOnset(in: $0) }
+                }
+            }
+            guard let onset else {
+                CLStopRecording(link)
+                guard await exitCaptureMode() else {
+                    throw CalibrationError.message("The Nano Cortex's sound didn't reach the Mac. Check the short cable from OUT 2R to INPUT and try again.")
+                }
+                continue
+            }
+
+            let total = 51.0
+            while true {
+                let n = Int(CLRecordedFrames(link))
+                let seconds = Double(n - onset) / SignalMath.sampleRate
+                status("Recording… \(Int(seconds)) / \(Int(total)) s", min(1, seconds / total))
+                if seconds >= total || n >= CaptureLinkBox.maxRecordFrames - 48_000 { break }
+                if !ble.isReady { CLStopRecording(link); throw CalibrationError.message("Bluetooth disconnected. Reconnect and try again.") }
+                await sleep(0.25)
+            }
+            CLStopRecording(link)
+            let n = Int(CLRecordedFrames(link))
+            let rec = Array(UnsafeBufferPointer(start: CLAuxRecordData(link), count: n))
+            CalibrationStore.saveDiagnostic(rec, name: "stimulus-recording")
+            status("Finishing…", nil)
+            if !(await exitCaptureMode()) { await finishAfterTraining(status: status) }
+
+            // End: In 1 stays below −60 dBFS for 0.5 s (after at least 40 s).
+            var end = rec.count
+            var quiet = 0
+            for i in (onset + 40 * 48_000)..<rec.count {
+                if abs(rec[i]) < 1e-3 { quiet += 1; if quiet == 24_000 { end = i - quiet + 1; break } } else { quiet = 0 }
+            }
+            let pre = 200
+            guard onset >= pre else { throw CalibrationError.message("Something went wrong. Please try again.") }
+            var stim = Array(rec[(onset - pre)..<end])
+            for i in 0..<(pre - 50) { stim[i] = 0 }
+            let peakDB = SignalMath.db(SignalMath.peak(stim))
+            let seconds = Double(stim.count) / SignalMath.sampleRate
+            guard seconds > 40, end < rec.count else {
+                throw CalibrationError.message("The recording was cut short. Please try again.")
+            }
+            guard peakDB < -0.2 else {
+                throw CalibrationError.message("Too loud: switch BOOST off on the side of the Nano Cortex and try again.")
+            }
+            let ref = StimulusReference(frames: stim.count, onsetIndex: pre, endIndex: stim.count, peakDB: peakDB,
+                                        outputLevelRaw: outputLevel, recordedAt: Date(), firmware: ble.firmwareVersion)
+            try CalibrationStore.saveStimulus(ref, samples: stim)
+            return (ref, stim)
         }
-        return CLMarkerSawSignal(link)
+        throw CalibrationError.message("The Nano Cortex's sound didn't reach the Mac. Connect a short cable from OUT 2R to INPUT (guitar unplugged) and try again.")
     }
 
-    func recordStimulus(status: @escaping (String, Double?) -> Void) async throws -> (StimulusReference, [Float]) {
-        guard ble.isReady else { throw CalibrationError.message("Bluetooth not connected.") }
-        guard audio.runState.isRunning else { throw CalibrationError.message("Nano USB audio not running.") }
-
-        status("Putting the Nano into capture mode…", nil)
-        guard await enterFreshCaptureMode(outputLevelRaw: nil, captureInRaw: 0) else {
-            throw CalibrationError.message("The Nano did not enter capture mode.")
+    /// Start of the Nano's capture signal without a template: it opens with a constant-amplitude exponential sweep
+    /// (≈ 20 Hz → 20 kHz in 0.65 s, −20 dBFS peak). Accepts a position where six 0.1 s blocks are sine-like
+    /// (crest 2…5 dB), equally loud (−30…−16 dBFS RMS, spread < 3 dB) and rise in frequency, then walks back to the
+    /// first sample above the noise. Returns the index of that sample.
+    static func sweepOnset(in x: UnsafeBufferPointer<Float>) -> Int? {
+        let block = 4800, hop = 240
+        func stats(_ a: Int) -> (rms: Double, crest: Double, zc: Int) {
+            let b = UnsafeBufferPointer(rebasing: x[a..<(a + block)])
+            let rms = SignalMath.rms(b), peak = SignalMath.peak(b)
+            var zc = 0
+            for k in 1..<block where (b[k - 1] < 0) != (b[k] < 0) { zc += 1 }
+            return (SignalMath.db(rms), SignalMath.db(peak / max(rms, 1e-12)), zc)
         }
-        let outputLevel = ble.outputLevelRaw ?? 172
-
-        CLStartRecording(link)
-        await sleep(0.4)
-        CLArmEdge(link)
-        guard await markerIsLive() else {
-            CLDisarmEdge(link)
-            CLStopRecording(link)
-            await exitCaptureMode()
-            throw CalibrationError.message("USB In \(settings.markerChannel) is completely silent before the start, so the Nano's start marker cannot be detected. "
-                + "The current preset probably has a noise gate (or a muted output): select a preset without noise gate and retry.")
-        }
-        let sanityWatch = SanityWatch(ble: ble)
-        defer { sanityWatch.stop() }
-        status("Starting the Nano's capture signal…", 0)
-        ble.send(NanoCommand.startTraining, label: "Start training (stimulus recording)")
-
-        var waited = 0.0
-        while CLEdgeFrame(link) < 0 {
-            await sleep(0.05); waited += 0.05
-            if waited > 4 {
-                CLDisarmEdge(link)
-                CLStopRecording(link)
-                await exitCaptureMode()
-                throw CalibrationError.message("No sync marker from the Nano (USB In \(settings.markerChannel) never went silent). Check the channel settings.")
+        var p = 0
+        while p + 6 * block <= x.count {
+            let s = (0..<6).map { stats(p + $0 * block) }
+            let levels = s.map(\.rms)
+            let sineLike = s.allSatisfy { $0.crest > 2 && $0.crest < 5 && $0.rms > -30 && $0.rms < -16 }
+            let rising = zip(s, s.dropFirst()).allSatisfy { Double($1.zc) > Double($0.zc) * 1.3 }
+            if sineLike, rising, (levels.max()! - levels.min()!) < 3 {
+                // Walk back in 10 ms blocks while it still looks like the start of the sweep (low frequency at sweep
+                // level), then take the first sample above the noise in the block before.
+                var k = p
+                while k >= 480 {
+                    let b = UnsafeBufferPointer(rebasing: x[(k - 480)..<k])
+                    var zc = 0
+                    for m in 1..<480 where (b[m - 1] < 0) != (b[m] < 0) { zc += 1 }
+                    if zc <= 2, SignalMath.peak(b) > 0.003 { k -= 480 } else { break }
+                }
+                let from = max(0, k - 480)
+                return SignalMath.firstCrossing(UnsafeBufferPointer(rebasing: x[from..<(k + 480)]), threshold: 1e-3).map { from + $0 } ?? k
             }
+            p += hop
         }
-        let edge = CLEdgeFrame(link)
-        let recStart = CLRecordStartFrame(link)
-        let total = 53.0
-        while true {
-            let n = Int(CLRecordedFrames(link))
-            let afterEdge = Double(Int64(n) + recStart - edge) / SignalMath.sampleRate
-            status("Recording the capture signal… \(Int(afterEdge)) / \(Int(total)) s", min(1, afterEdge / total))
-            if afterEdge >= total || n >= CaptureLinkBox.maxRecordFrames - 48_000 { break }
-            if let s = sanityWatch.status, s != 2 { break }
-            await sleep(0.25)
-        }
-        CLStopRecording(link)
-        let n = Int(CLRecordedFrames(link))
-        let rec = Array(UnsafeBufferPointer(start: CLRecordData(link), count: n))
-        CalibrationStore.saveDiagnostic(rec, name: "stimulus-recording")
-
-        // Locate the onset (first sample above −60 dBFS after the edge).
-        let edgeIdx = Int(edge - recStart)
-        let onset = rec.withUnsafeBufferPointer { SignalMath.firstCrossing($0, threshold: 1e-3, from: max(0, edgeIdx)) }
-        guard let onset, onset - edgeIdx < 48_000 else {
-            await finishAfterTraining(status: status)
-            throw CalibrationError.message("No signal on CAPTURE IN. Connect a cable from OUT 2R (CAPTURE OUT) to CAPTURE IN and retry.")
-        }
-        // Stimulus end: the Nano mutes CAPTURE IN (exact zeros) right after it.
-        var end = min(rec.count, onset + Int(51 * SignalMath.sampleRate))
-        var muted = false
-        var zeros = 0
-        for i in onset..<end {
-            if rec[i] == 0 { zeros += 1; if zeros == 2400 { end = i - 2399; muted = true; break } } else { zeros = 0 }
-        }
-        let pre = 200
-        var stim = Array(rec[(onset - pre)..<end])
-        for i in 0..<(pre - 50) { stim[i] = 0 }
-        let peakDB = SignalMath.db(SignalMath.peak(stim))
-        let seconds = Double(stim.count) / SignalMath.sampleRate
-
-        status("Waiting for the Nano to finish its training (cannot be skipped)…", 0)
-        let sanity = sanityWatch.status
-        await finishAfterTraining(status: status)
-
-        if sanity == 0 { throw CalibrationError.message("The Nano reported no/low signal: check the OUT 2R → CAPTURE IN cable.") }
-        guard seconds > 40 else {
-            throw CalibrationError.message(String(format: "The recorded signal is too short (%.1f s): retry.", seconds))
-        }
-        guard peakDB < -0.2 else {
-            throw CalibrationError.message("The capture signal clipped on CAPTURE IN: turn BOOST off and retry.")
-        }
-        let ref = StimulusReference(frames: stim.count, onsetIndex: pre, edgeToOnset: onset - edgeIdx,
-                                    endIndex: muted ? stim.count : nil, peakDB: peakDB,
-                                    outputLevelRaw: outputLevel, recordedAt: Date(), firmware: ble.firmwareVersion)
-        try CalibrationStore.saveStimulus(ref, samples: stim)
-        return (ref, stim)
+        return nil
     }
 
     private func finishAfterTraining(status: @escaping (String, Double?) -> Void) async {
         if await queryCaptureMode() == true {
             _ = await waitForTrainingDone(timeout: 300) { p in
-                status("Waiting for the Nano to finish its training (cannot be skipped)…", p)
+                status("Waiting for the Nano Cortex to finish…", p)
             }
         }
-        status("Leaving capture mode…", nil)
+        status("Finishing…", nil)
         await exitCaptureMode()
     }
 
@@ -206,13 +228,13 @@ final class CaptureCalibrator {
     /// Measures the Mac output → CAPTURE IN path. Requires the cable from the Mac output to CAPTURE IN.
     /// Runs in play mode: USB In 2 streams CAPTURE IN (pre gain) in both modes, so no BLE is needed.
     func calibrateOutput(device: AudioDeviceInfo, status: @escaping (String, Double?) -> Void) async throws -> OutputPathCalibration {
-        guard audio.runState.isRunning else { throw CalibrationError.message("Nano USB audio not running.") }
+        guard audio.runState.isRunning else { throw CalibrationError.message("The Nano Cortex isn't connected over USB.") }
         if ble.isReady, await queryCaptureMode() == true {
-            status("Leaving capture mode…", nil)
+            status("Finishing…", nil)
             await exitCaptureMode()
         }
         let player = audio.player
-        status("Starting \(device.name)…", nil)
+        status("Starting…", nil)
         try player.start(device: device, volume: Float(settings.outputVolume))
         CLSetPlayerGain(link, 1)
         defer {
@@ -222,7 +244,7 @@ final class CaptureCalibrator {
         // Built-in outputs take a moment to wake up: wait for the render callback to run.
         var warm = 0.0
         while CLPlayerFrame(link) < 9600, warm < 3 { await sleep(0.05); warm += 0.05 }
-        guard CLPlayerFrame(link) >= 9600 else { throw CalibrationError.message("\(device.name) does not start.") }
+        guard CLPlayerFrame(link) >= 9600 else { throw CalibrationError.message("The Mac's headphone output doesn't start. Try again.") }
 
         CLStartRecording(link)
         await sleep(0.3)
@@ -231,7 +253,7 @@ final class CaptureCalibrator {
         let tone = Self.sine(1000, dB: -20, seconds: 0.7)
         var levels: [OutputDriveMode: Double] = [:]
         for (i, mode) in OutputDriveMode.allCases.enumerated() {
-            status("Checking the cable (\(mode.shortTitle))…", Double(i) / 8)
+            status("Checking the cable…", Double(i) / 8)
             CLSetDriveMode(link, mode.clMode)
             _ = tone.withUnsafeBufferPointer { CLSetPlayback(link, $0.baseAddress, Int32($0.count)) }
             CLStartPlaybackAt(link, CLPlayerFrame(link) + 2400)
@@ -247,17 +269,17 @@ final class CaptureCalibrator {
         let best = Self.chooseDriveMode(levels)
         guard let best, (levels[best] ?? -200) > -85 else {
             CLStopRecording(link)
-            throw CalibrationError.message("No signal from \(device.name) reaches CAPTURE IN. Check the cable and the output volume.")
+            throw CalibrationError.message("No sound reaches CAPTURE IN. Check that the cable is pushed fully in at both ends.")
         }
         var notes: [String] = []
         let l = levels[.left] ?? -200, r = levels[.right] ?? -200
         if abs(l - r) > 20, (levels[.balanced] ?? -200) < max(l, r) + 3 {
             let dead = l < r ? "left (tip)" : "right (ring)"
-            notes.append("Only one leg of the cable reaches CAPTURE IN (the \(dead) channel is missing). With a TRS→XLR cable, push the 3.5 mm plug fully in: balanced wiring gives +6 dB.")
+            notes.append("The plug may not be fully in: push the cable fully into the Mac and check again (you get a stronger signal).")
         }
 
         // b) response, gain, drift, noise with the chosen mode
-        status("Measuring level, frequency response and clock drift (\(best.shortTitle))…", 0.5)
+        status("Measuring…", 0.5)
         CLSetDriveMode(link, best.clMode)
         let ess = Self.ess(seconds: 4, dB: -12)
         let long = Self.sine(1000, dB: -12, seconds: 6)
@@ -275,7 +297,7 @@ final class CaptureCalibrator {
         var t = 0.0
         while CLPlaybackState(link) != CLPlayFinished {
             await sleep(0.1); t += 0.1
-            status("Measuring level, frequency response and clock drift (\(best.shortTitle))…", 0.5 + 0.5 * min(1, t / seconds))
+            status("Measuring…", 0.5 + 0.5 * min(1, t / seconds))
             if t > seconds + 3 { break }
         }
         await sleep(0.3)
@@ -288,12 +310,12 @@ final class CaptureCalibrator {
         let searchStart = recBefore
         let tail = Array(rec[searchStart...])
         guard let found = SignalMath.locate(ess, in: tail), abs(found.ncc) > 0.2 else {
-            throw CalibrationError.message("Could not find the test sweep on CAPTURE IN. Check the cable and retry.")
+            throw CalibrationError.message("The measurement didn't work. Check the cable and try again.")
         }
         let lag = found.index
         let inverted = found.ncc < 0
         if inverted {
-            notes.append("The cable inverts the polarity (the signal reaches CAPTURE IN through the XLR cold pin): the app compensates it.")
+            notes.append("Your cable flips the polarity: no problem, the app corrects it.")
         }
         let base = searchStart + lag - essStart // recording index of playback sample 0
         func recSlice(_ from: Int, _ count: Int) -> [Float] {

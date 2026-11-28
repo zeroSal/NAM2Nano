@@ -16,12 +16,12 @@ struct GainStaging: Equatable {
         var inputTrim = 0.0
         if settings.applyInputCalibration, let modelIn = model.inputLevelDBu {
             inputTrim = max(-24, min(24, settings.stimulusReferenceDBu - modelIn))
-            notes.append(String(format: "Input: model captured with 0 dBFS = %.1f dBu, Nano capture signal reference %.1f dBu → %+.1f dB.",
+            notes.append(String(format: "Input: model captured with 0 dBFS = %.1f dBu, Nano Cortex capture signal reference %.1f dBu → %+.1f dB.",
                                 modelIn, settings.stimulusReferenceDBu, inputTrim))
         } else if model.inputLevelDBu == nil {
-            notes.append("Input: the file has no input_level_dbu, the Nano's capture signal is fed at its recorded level.")
+            notes.append("Input: the file has no input_level_dbu, the Nano Cortex's capture signal is fed at its recorded level.")
         }
-        notes.append("Output: the rendered signal is normalised to −1 dBFS and the CAPTURE IN gain is set over Bluetooth so the Nano sees peaks around \(Int(settings.captureInTargetPeakDB)) dBFS.")
+        notes.append("Output: the rendered signal is normalised to −1 dBFS and the CAPTURE IN gain is set over Bluetooth so the Nano Cortex sees peaks around \(Int(settings.captureInTargetPeakDB)) dBFS.")
         return GainStaging(inputTrimDB: inputTrim, notes: notes)
     }
 }
@@ -85,7 +85,7 @@ enum PlaybackPreparer {
         }
 
         let peak = SignalMath.peak(y)
-        guard peak > 1e-6 else { throw CalibrationError.message("The model produced silence for the capture signal.") }
+        guard peak > 1e-6 else { throw CalibrationError.message("This model gives no sound.") }
         var scale = pow(10, -1.0 / 20) / peak * (calibration.invertedPolarity ? -1 : 1)
         var peakDB = -1.0
         var expected = peakDB + calibration.gainDB
@@ -98,7 +98,7 @@ enum PlaybackPreparer {
             neededGain = 0
         }
         if neededGain > 24 {
-            warnings.append(String(format: "The Mac output is weak: even at +24 dB CAPTURE IN gain the Nano will see peaks around %.0f dBFS. Raise the output volume or use a different cable.", expected + 24))
+            warnings.append("The headphone output is quiet: turn the output volume up in Settings, then check the cable again (step 3).")
             neededGain = 24
         }
         var s = Float(scale)

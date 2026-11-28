@@ -88,7 +88,7 @@ final class Automation {
                 log("response dB: " + c.responseDB.map { String(format: "%.1f", $0) }.joined(separator: " "))
             }
             if let s = app.stimulus {
-                log(String(format: "stimulus: %d frames, edge→onset %d, peak %.1f dB", s.ref.frames, s.ref.edgeToOnset, s.ref.peakDB))
+                log(String(format: "stimulus: %d frames, peak %.1f dB", s.ref.frames, s.ref.peakDB))
             }
             if let p = app.playback {
                 log(String(format: "playback: peak %.1f dB, expected In2 %.1f dB, gain raw %d (%.1f dB), scale %.2f", p.peakDB, p.expectedCaptureInPeakDB, p.captureInRaw, p.captureInDB, p.outputScale))
@@ -132,7 +132,8 @@ final class Automation {
             log("capture: \(app.capture.phase) warning=\(app.capture.warning ?? "-") part2=\(app.capture.stats.part2OffsetSamples.map(String.init) ?? "-") loopPeak=\(String(format: "%.1f", app.capture.stats.loopPeakDB)) xruns=\(app.capture.stats.loopXruns)")
         case "in1probe":
             // in1probe <dB|keep> [auxChannel 1-based, default 1]: capture mode with that OUTPUT LEVEL, start the Nano's
-            // capture signal, record In 2 + the aux channel for 12 s, then try to leave (EXIT works only before training).
+            // capture signal, record In 2 + the aux channel for 12 s, then leave (EXIT works before training). Levels are
+            // listed from the onset on the aux channel (first sample above −60 dBFS), else from the recording start.
             let a = arg.split(separator: " ").map(String.init)
             let raw: Int? = a.first.flatMap(Double.init).map { NanoCommand.outputLevelRaw(forDB: $0) }
             let aux = (a.count > 1 ? Int(a[1]) : nil) ?? 1
@@ -145,21 +146,17 @@ final class Automation {
             defer { CLSetAuxChannel(link, 0) }
             CLStartRecording(link)
             try? await Task.sleep(for: .milliseconds(400))
-            CLArmEdge(link)
-            guard await app.calibrator.markerIsLive() else { CLDisarmEdge(link); CLStopRecording(link); log("marker silent"); await app.calibrator.exitCaptureMode(); return }
             app.ble.send(NanoCommand.startTraining, label: "Start training (in1probe)")
-            var waited = 0.0
-            while CLEdgeFrame(link) < 0, waited < 4 { try? await Task.sleep(for: .milliseconds(50)); waited += 0.05 }
-            let edge = CLEdgeFrame(link), recStart = CLRecordStartFrame(link)
-            try? await Task.sleep(for: .seconds(12))
+            try? await Task.sleep(for: .seconds(14))
             CLStopRecording(link)
             let n = Int(CLRecordedFrames(link))
             let in2 = Array(UnsafeBufferPointer(start: CLRecordData(link), count: n))
             let ax = Array(UnsafeBufferPointer(start: CLAuxRecordData(link), count: n))
             CalibrationStore.saveDiagnostic(in2, name: "in1probe_in2")
             CalibrationStore.saveDiagnostic(ax, name: "in1probe_in\(aux)")
-            let e = edge >= 0 ? Int(edge - recStart) : 0
-            log("edge \(edge >= 0 ? "found" : "MISSING") at rec \(e)")
+            let onset = ax.withUnsafeBufferPointer { SignalMath.firstCrossing($0, threshold: 1e-3, from: 19_200) }
+            let e = onset ?? 0
+            log("onset on In\(aux) \(onset.map { "at rec \($0)" } ?? "NOT FOUND (levels from the recording start)")")
             var i = max(0, e - 24_000)
             while i < n {
                 let r = i..<min(n, i + 24_000)

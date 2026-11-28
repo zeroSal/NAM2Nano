@@ -13,7 +13,7 @@ struct In1Probe: Codable, Equatable {
         var residualDB: Double // energy of In 1 − gain·stimulus vs In 1 (≈ how far from a clean copy)
     }
 
-    var noiseDB: Double        // In 1 RMS before the marker edge
+    var noiseDB: Double        // In 1 RMS before the capture signal
     var peakDB: Double         // In 1 peak during the stimulus
     var clipped: Int           // samples with |x| ≥ 0.995
     var windows: [Window]
@@ -28,10 +28,10 @@ struct In1Probe: Codable, Equatable {
     static let windowLength = 8192
     static let maxLag = 4800 // 100 ms: covers the observed 0…86 ms gap
 
-    /// `in1` and the In 2 recording share the start frame; `edgeIdx` is the marker edge in that recording.
-    static func analyze(in1: [Float], stimulus: [Float], ref: StimulusReference, edgeIdx: Int) -> In1Probe {
+    /// `onset`: index in `in1` where the capture signal starts (stimulus index `ref.onsetIndex`).
+    static func analyze(in1: [Float], stimulus: [Float], ref: StimulusReference, onset: Int) -> In1Probe {
         let sr = 48_000
-        let pre = max(0, min(in1.count, edgeIdx))
+        let pre = max(0, min(in1.count, onset - 200))
         let noise = pre > 0 ? SignalMath.db(SignalMath.rms(in1, 0..<pre)) : -240
         let body = pre..<in1.count
         let peak = body.isEmpty ? -240 : SignalMath.db(SignalMath.peak(in1, body))
@@ -44,7 +44,7 @@ struct In1Probe: Codable, Equatable {
         while t + Double(w) / Double(sr) < total {
             defer { t += 1 }
             let j = ref.onsetIndex + Int(t * Double(sr))                // stimulus index
-            let r = edgeIdx + ref.edgeToOnset + (j - ref.onsetIndex)    // expected In 1 index
+            let r = onset + (j - ref.onsetIndex)                         // expected In 1 index
             guard j - maxLag >= 0, j + w + maxLag <= stimulus.count, r >= 0, r + w <= in1.count else { continue }
             guard SignalMath.rms(stimulus, j..<(j + w)) > 3e-3 else { continue } // skip silence
             let found: (lag: Int, ncc: Double)? = stimulus.withUnsafeBufferPointer { a in

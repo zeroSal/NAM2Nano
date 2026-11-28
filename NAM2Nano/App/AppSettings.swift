@@ -11,7 +11,6 @@ final class AppSettings {
         static let outputDeviceUID = "outputDeviceUID"
         static let outputVolume = "outputVolume"
         static let captureInChannel = "captureInChannel"
-        static let markerChannel = "markerChannel"
         static let bufferFrames = "bufferFrames"
         static let stimulusReferenceDBu = "stimulusReferenceDBu"
         static let applyInputCalibration = "applyInputCalibration"
@@ -27,8 +26,6 @@ final class AppSettings {
     var outputVolume: Double { didSet { defaults.set(outputVolume, forKey: Key.outputVolume) } }
     /// USB input carrying CAPTURE IN (pre gain). Firmware 2.3.0: In 2.
     var captureInChannel: Int { didSet { defaults.set(captureInChannel, forKey: Key.captureInChannel) } }
-    /// USB input that drops to digital zero when the capture stimulus starts. Firmware 2.3.0: In 3.
-    var markerChannel: Int { didSet { defaults.set(markerChannel, forKey: Key.markerChannel) } }
     var bufferFrames: Int { didSet { defaults.set(bufferFrames, forKey: Key.bufferFrames) } }
     /// dBu corresponding to 0 dBFS of the recorded capture signal (CAPTURE IN, max input +10 dBu).
     var stimulusReferenceDBu: Double { didSet { defaults.set(stimulusReferenceDBu, forKey: Key.stimulusReferenceDBu) } }
@@ -46,7 +43,6 @@ final class AppSettings {
             Key.outputDeviceUID: "",
             Key.outputVolume: 1.0,
             Key.captureInChannel: 2,
-            Key.markerChannel: 3,
             Key.bufferFrames: 256,
             Key.stimulusReferenceDBu: 10.0,
             Key.applyInputCalibration: true,
@@ -56,7 +52,6 @@ final class AppSettings {
         outputDeviceUID = defaults.string(forKey: Key.outputDeviceUID) ?? ""
         outputVolume = defaults.double(forKey: Key.outputVolume)
         captureInChannel = defaults.integer(forKey: Key.captureInChannel)
-        markerChannel = defaults.integer(forKey: Key.markerChannel)
         bufferFrames = defaults.integer(forKey: Key.bufferFrames)
         stimulusReferenceDBu = defaults.double(forKey: Key.stimulusReferenceDBu)
         applyInputCalibration = defaults.bool(forKey: Key.applyInputCalibration)
@@ -68,7 +63,6 @@ final class AppSettings {
         outputDeviceUID = ""
         outputVolume = 1
         captureInChannel = 2
-        markerChannel = 3
         bufferFrames = 256
         stimulusReferenceDBu = 10
         applyInputCalibration = true

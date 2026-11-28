@@ -7,12 +7,12 @@ struct Step5MetadataView: View {
         @Bindable var app = app
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                StepHeader(title: "Capture metadata",
-                           instructions: "This data is written to the Nano Cortex when the capture finishes (about 5 minutes).")
+                StepHeader(title: "Name your capture",
+                           instructions: "This is how it will show up on your Nano Cortex.")
 
                 Card {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Capture Name").font(.headline)
+                        Text("Name").font(.headline)
                         TextField("Capture name", text: $app.metadata.name)
                             .textFieldStyle(.roundedBorder)
                             .onChange(of: app.metadata.name) { _, newValue in
@@ -35,7 +35,7 @@ struct Step5MetadataView: View {
                 }
 
                 Card {
-                    Text("Device Type").font(.headline)
+                    Text("What is it?").font(.headline)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                         ForEach(NanoDeviceCategory.allCases) { category in
                             categoryTile(category, selected: app.metadata.category == category) {
@@ -43,9 +43,6 @@ struct Step5MetadataView: View {
                             }
                         }
                     }
-                    Text("The firmware knows: amp_head, amp_and_cab, cab, pedal. Combo → amp_and_cab, Preamp → amp_head.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Card {
@@ -70,13 +67,13 @@ struct Step5MetadataView: View {
                         .scrollContentBackground(.hidden)
                         .padding(4)
                         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                    Text("Gain/Drive and notes have no field in the Nano protocol: they are kept in the app's local history.")
+                    Text("Gain and notes are saved in this app only.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
                 Card {
-                    Text("Destination").font(.headline)
+                    Text("Where to save it").font(.headline)
                     Picker("Destination", selection: $app.metadata.target) {
                         Text(CaptureTarget.library.title).tag(CaptureTarget.library)
                         Divider()
@@ -109,10 +106,10 @@ struct Step5MetadataView: View {
                 Text(c.title).font(.caption.weight(.medium))
             }
             .frame(maxWidth: .infinity, minHeight: 56)
-            .background(selected ? Brand.violet.opacity(0.18) : Color.secondary.opacity(0.07),
+            .background(selected ? Brand.accent.opacity(0.18) : Color.secondary.opacity(0.07),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(selected ? Brand.violet : Color.clear, lineWidth: 2))
+                .strokeBorder(selected ? Brand.accent : Color.clear, lineWidth: 2))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

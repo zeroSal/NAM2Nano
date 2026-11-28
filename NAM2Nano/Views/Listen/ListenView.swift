@@ -95,11 +95,11 @@ struct ListenView: View {
                 }
                 .keyboardShortcut(.space, modifiers: [])
                 .controlSize(.large)
-                .help("Space bar: switch between NAM and the Nano capture")
+                .help("Space bar: switch between NAM and the Nano Cortex capture")
             }
             HStack(spacing: 18) {
                 LevelMeterView(title: "A · NAM", value: listen.meters.nam)
-                LevelMeterView(title: "B · Nano", value: listen.meters.nano)
+                LevelMeterView(title: "B · Nano Cortex", value: listen.meters.nano)
                 LevelMeterView(title: "Mac output", value: listen.meters.output)
             }
         }
@@ -171,14 +171,14 @@ struct ListenView: View {
             Text("Levels").font(.headline)
             gainSlider("DI → NAM trim", value: $listen.inputTrimDB, range: -24...24)
             gainSlider("NAM gain", value: $listen.namGainDB, range: -40...40)
-            gainSlider("Nano gain", value: $listen.nanoGainDB, range: -40...40)
+            gainSlider("Nano Cortex gain", value: $listen.nanoGainDB, range: -40...40)
             gainSlider("Dry DI gain", value: $listen.diGainDB, range: -40...20)
             gainSlider("Master", value: $listen.masterDB, range: -60...6)
             Divider()
             HStack {
                 if let d = listen.meters.loudnessDiffDB {
                     Text(abs(d) < 0.5 ? "A and B have the same loudness"
-                         : String(format: "Nano is %+.1f dB vs NAM (%.0f s of playing)", d, listen.meters.playingSeconds))
+                         : String(format: "Nano Cortex is %+.1f dB vs NAM (%.0f s of playing)", d, listen.meters.playingSeconds))
                         .font(.caption.monospacedDigit())
                 } else {
                     Text("Play a few seconds to measure the loudness of A and B")
@@ -238,16 +238,16 @@ struct ListenView: View {
     private var inputsCard: some View {
         @Bindable var listen = listen
         return Card {
-            Text("Nano USB inputs").font(.headline)
+            Text("Nano Cortex USB inputs").font(.headline)
             ForEach(0..<4, id: \.self) { i in
                 LevelMeterView(title: "In \(i + 1)" + role(i + 1), value: listen.meters.inputs[i])
             }
             HStack {
                 channelPicker("Dry DI", $listen.dryChannel)
-                channelPicker("Nano L", $listen.nanoLeftChannel)
-                channelPicker("Nano R", $listen.nanoRightChannel)
+                channelPicker("Nano Cortex L", $listen.nanoLeftChannel)
+                channelPicker("Nano Cortex R", $listen.nanoRightChannel)
             }
-            Text("Play the guitar: the DI channel must move even with the Nano bypassed.")
+            Text("Play the guitar: the DI channel must move even with the Nano Cortex bypassed.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -255,8 +255,8 @@ struct ListenView: View {
     private func role(_ ch: Int) -> String {
         var roles: [String] = []
         if ch == listen.dryChannel { roles.append("DI") }
-        if ch == listen.nanoLeftChannel { roles.append("Nano L") }
-        if ch == listen.nanoRightChannel { roles.append("Nano R") }
+        if ch == listen.nanoLeftChannel { roles.append("Nano Cortex L") }
+        if ch == listen.nanoRightChannel { roles.append("Nano Cortex R") }
         return roles.isEmpty ? "" : " · " + roles.joined(separator: ", ")
     }
 
@@ -273,9 +273,9 @@ struct ListenView: View {
         Card {
             Text("For a fair comparison").font(.headline)
             VStack(alignment: .leading, spacing: 4) {
-                Text("• Guitar into the Nano INPUT, headphones on the Mac output (not the cable going to CAPTURE IN).")
-                Text("• On the Nano: select the preset with the capture and turn off every other block (IR/cab, EQ, gate, reverb…).")
-                Text("• In the plugin: IR and EQ off, noise gate off (the Nano capture has none of these).")
+                Text("• Guitar into the Nano Cortex INPUT, headphones on the Mac output (not the cable going to CAPTURE IN).")
+                Text("• On the Nano Cortex: select the preset with the capture and turn off every other block (IR/cab, EQ, gate, reverb…).")
+                Text("• In the plugin: IR and EQ off, noise gate off (the Nano Cortex capture has none of these).")
                 Text("• Play a few seconds, press Match loudness, then switch with the space bar.")
             }
             .font(.callout)
