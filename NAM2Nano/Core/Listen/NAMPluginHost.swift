@@ -100,18 +100,45 @@ final class NAMPluginHost {
 
     // MARK: Model
 
-    /// Writes the model path into the plugin state (iPlug2 chunk: "###NeuralAmpModeler###", version,
+    /// Writes the model and IR paths into the plugin state (iPlug2 chunk: "###NeuralAmpModeler###", version,
     /// NAM path, IR path, params; strings are Int32-LE length + UTF-8) and restores it: the plugin then
-    /// loads the model as when a DAW session is reopened. Returns false if the state layout is unknown.
+    /// loads them as when a DAW session is reopened. `irPath` "" clears the IR. Returns false if the state layout
+    /// is unknown or the plugin did not keep the model.
     @discardableResult
-    func loadModel(path: String) -> Bool {
+    func loadModel(path: String, irPath: String? = nil) -> Bool {
         let au = unit.auAudioUnit
         guard var state = au.fullState, let data = state[kAUPresetDataKey] as? Data,
-              let patched = Self.patchModelPath(in: data, path: path) else { return false }
+              let patched = Self.patchPaths(in: data, model: path, ir: irPath) else { return false }
         state[kAUPresetDataKey] = patched
         au.fullState = state
         guard let check = au.fullState?[kAUPresetDataKey] as? Data else { return false }
         return Self.modelPath(in: check) == path
+    }
+
+    /// For a fair A/B against a bare capture: noise gate and EQ (tone stack) off, IR on if there is one.
+    /// Matched by parameter name (NeuralAmpModeler: NoiseGateActive, ToneStack, IRToggle; Gateway alike).
+    /// Returns the names of the parameters that were set.
+    @discardableResult
+    func configureForComparison(irOn: Bool) -> [String] {
+        guard let params = unit.auAudioUnit.parameterTree?.allParameters else { return [] }
+        var set: [String] = []
+        for p in params {
+            let name = (p.identifier + " " + p.displayName).lowercased().replacingOccurrences(of: " ", with: "")
+            let isSwitch = p.unit == .boolean || (p.maxValue - p.minValue <= 1.0001 && p.unit != .decibels && p.unit != .linearGain
+                                                   && !name.contains("threshold") && !name.contains("level"))
+            guard isSwitch else { continue }
+            if name.contains("gate") {
+                p.setValue(p.minValue, originator: nil)
+            } else if name.contains("tonestack") || name.contains("eqactive") || name.contains("eqtoggle") || p.displayName.lowercased() == "eq" {
+                p.setValue(p.minValue, originator: nil)
+            } else if name.contains("irtoggle") || p.displayName.lowercased() == "ir" {
+                p.setValue(irOn ? p.maxValue : p.minValue, originator: nil)
+            } else {
+                continue
+            }
+            set.append(p.displayName)
+        }
+        return set
     }
 
     /// False once the out-of-process instance has died (its state can no longer be read).
@@ -130,23 +157,29 @@ final class NAMPluginHost {
         return (String(decoding: bytes[pos + 4..<pos + 4 + len], as: UTF8.self), pos + 4 + len)
     }
 
-    /// Byte range of the NAM path string (length prefix included), after header and version.
-    private static func modelPathRange(_ bytes: [UInt8]) -> (Range<Int>, String)? {
+    /// Byte ranges of the NAM and IR path strings (length prefix included), after header and version.
+    private static func pathRanges(_ bytes: [UInt8]) -> (model: Range<Int>, modelPath: String, ir: Range<Int>?)? {
         guard let (header, p1) = readString(bytes, at: 0), header == stateHeader,
               let (_, p2) = readString(bytes, at: p1),
               let (path, p3) = readString(bytes, at: p2) else { return nil }
-        return (p2..<p3, path)
+        let ir = readString(bytes, at: p3).map { p3..<$0.1 }
+        return (p2..<p3, path, ir)
     }
 
-    static func modelPath(in data: Data) -> String? { modelPathRange([UInt8](data))?.1 }
+    static func modelPath(in data: Data) -> String? { pathRanges([UInt8](data))?.modelPath }
 
-    static func patchModelPath(in data: Data, path: String) -> Data? {
-        var bytes = [UInt8](data)
-        guard let (range, _) = modelPathRange(bytes) else { return nil }
-        let utf8 = Array(path.utf8)
+    private static func encode(_ s: String) -> [UInt8] {
+        let utf8 = Array(s.utf8)
         var len = Int32(utf8.count).littleEndian
-        let encoded = withUnsafeBytes(of: &len) { Array($0) } + utf8
-        bytes.replaceSubrange(range, with: encoded)
+        return withUnsafeBytes(of: &len) { Array($0) } + utf8
+    }
+
+    static func patchPaths(in data: Data, model: String, ir: String?) -> Data? {
+        var bytes = [UInt8](data)
+        guard let ranges = pathRanges(bytes) else { return nil }
+        // The IR first: it comes after the model, so its range is still valid.
+        if let ir, let irRange = ranges.ir { bytes.replaceSubrange(irRange, with: encode(ir)) }
+        bytes.replaceSubrange(ranges.model, with: encode(model))
         return Data(bytes)
     }
 

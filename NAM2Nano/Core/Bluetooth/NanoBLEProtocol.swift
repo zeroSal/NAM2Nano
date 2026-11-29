@@ -36,8 +36,10 @@ enum NanoMessageType: UInt32 {
     case saveCaptureResponse = 14
     case value = 26                 // CAPTURE IN gain / OUTPUT level (context 1 = capture)
     case button = 27                // 0 EXIT, 1 CAPTURE, 2 SAVE
+    case selector = 28              // 3 context (1 capture position in bank, 3 cab slot, 4 capture slot 0-24), 4 value
     case setPresetSlotsRequest = 29 // sent by the Nano on preset change: must be acked with 30
     case setPresetSlotsResponse = 30
+    case bypassControl = 31         // 1: 1, 3: block (4-8 Pre FX 1 … Post FX 3, 9 gate), 4: 0 on / 1 off
     case startTraining = 39
     case trainingProgress = 40      // field 3: 0...255
     case trainingDone = 41
@@ -263,6 +265,36 @@ enum NanoCommand {
         NanoFrame.build(.setCaptureSlotContentRequest, Proto.varintField(3, slot - 1) + Proto.bytesField(5, [UInt8](captureID)))
     }
 
+    // MARK: Preset editing (play mode; from nano-cortex-editor 1.19, decoded from Cortex Cloud traffic)
+
+    /// Puts capture slot 1…25 into the loaded preset.
+    static func selectCaptureSlot(_ slot: Int) -> Data {
+        NanoFrame.build(.selector, [0x18, 0x04] + Proto.varintField(4, max(0, min(24, slot - 1))))
+    }
+
+    /// Puts cab slot 1…5 into the loaded preset; 0 bypasses the cab.
+    static func selectCabSlot(_ slot: Int) -> Data {
+        NanoFrame.build(.selector, [0x18, 0x03] + Proto.varintField(4, max(0, min(5, slot))))
+    }
+
+    /// FX blocks of a preset: 4-8 Pre FX 1, Pre FX 2, Post FX 1, Post FX 2, Post FX 3; 9 the input gate.
+    static let fxBlocks = [4, 5, 6, 7, 8]
+    static let gateBlock = 9
+
+    static func setBlock(_ block: Int, on: Bool) -> Data {
+        NanoFrame.build(.bypassControl, [0x08, 0x01, 0x18, UInt8(block), 0x20, on ? 0 : 1])
+    }
+
+    /// Capture knobs of the loaded preset: 0 gain, 1 level, 2 bass, 3 mid, 4 treble (0…255, 128 = 5.0 / centre);
+    /// 10 capture volume (0…255, 128 = 0 dB).
+    enum PresetKnob: Int, CaseIterable {
+        case gain = 0, level = 1, bass = 2, mid = 3, treble = 4, captureVolume = 10
+    }
+
+    static func setKnob(_ knob: PresetKnob, raw: Int) -> Data {
+        NanoFrame.build(.value, [0x18, UInt8(knob.rawValue)] + Proto.varintField(4, max(0, min(255, raw))) + [0x28, 0x00])
+    }
+
     /// Cortex Cloud slider mapping (from nano-cortex-editor): value = min + (max-min) * p^(1/skew).
     static func captureInDB(raw: Int) -> Double {
         let p = Double(max(0, min(255, raw))) / 255
@@ -322,3 +354,4 @@ enum NanoEvent: Equatable {
         }
     }
 }
+

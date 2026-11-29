@@ -43,6 +43,14 @@ struct CaptureChain
     float dcX = 0, dcY = 0, dcR = 0.9993f;
 };
 
+/// IR applied on the Mac to the Nano path (when the Nano's own cab cannot play it).
+struct NanoIR
+{
+    std::vector<float> taps;           // reversed impulse response
+    std::vector<float> workL, workR;   // [taps-1 history | block]
+    std::vector<float> outL, outR;
+};
+
 struct State
 {
     AudioUnit unit = nullptr;
@@ -60,6 +68,7 @@ struct State
 
     std::atomic<PluginSlot *> plugin{nullptr};
     std::atomic<CaptureChain *> chain{nullptr};
+    std::atomic<NanoIR *> nanoIR{nullptr};
     std::atomic<nam2nano::Engine *> engine{nullptr};
     std::atomic<uint64_t> cycles{0};
 
@@ -264,6 +273,25 @@ OSStatus renderCallback(void *ref, AudioUnitRenderActionFlags *flags, const Audi
         return noErr;
     }
 
+    // ---- IR on the Nano path ---------------------------------------------------------------
+    if (NanoIR *ir = s.nanoIR.load(std::memory_order_acquire)) {
+        const size_t P = ir->taps.size();
+        auto convolve = [&](std::vector<float> &w, const float *x, float *y) {
+            memcpy(w.data() + (P - 1), x, sizeof(float) * frames);
+            vDSP_conv(w.data(), 1, ir->taps.data(), 1, y, 1, frames, P);
+            memmove(w.data(), w.data() + frames, sizeof(float) * (P - 1));
+        };
+        const bool mono = nr == nl;
+        convolve(ir->workL, nl, ir->outL.data());
+        nl = ir->outL.data();
+        if (mono) {
+            nr = nl;
+        } else {
+            convolve(ir->workR, nr, ir->outR.data());
+            nr = ir->outR.data();
+        }
+    }
+
     // ---- mix --------------------------------------------------------------------------------
     const int src = s.source.load(std::memory_order_relaxed);
     const float tNam = src == LiveMonitorSourceNAM, tNano = src == LiveMonitorSourceNano, tDI = src == LiveMonitorSourceDI;
@@ -393,6 +421,7 @@ AudioObjectID deviceForUID(NSString *uid)
     [self stop];
     delete _s->plugin.exchange(nullptr);
     delete _s->chain.exchange(nullptr);
+    delete _s->nanoIR.exchange(nullptr);
     free(_s->inABL);
     free(_s->plugABL);
     delete _s;
@@ -560,6 +589,27 @@ AudioObjectID deviceForUID(NSString *uid)
         c->dcR = 1.0f - (float)(2.0 * M_PI * 5.0 / kRate);
     }
     CaptureChain *old = _s->chain.exchange(c, std::memory_order_acq_rel);
+    if (old) {
+        [self waitForRenderCycles];
+        delete old;
+    }
+}
+
+- (void)setNanoIR:(NSData *)impulse
+{
+    NanoIR *ir = nullptr;
+    const size_t n = impulse.length / sizeof(float);
+    if (n > 0) {
+        ir = new NanoIR();
+        const float *h = (const float *)impulse.bytes;
+        ir->taps.assign(h, h + n);
+        std::reverse(ir->taps.begin(), ir->taps.end());
+        ir->workL.assign(n - 1 + kMaxFrames, 0.0f);
+        ir->workR.assign(n - 1 + kMaxFrames, 0.0f);
+        ir->outL.assign(kMaxFrames, 0.0f);
+        ir->outR.assign(kMaxFrames, 0.0f);
+    }
+    NanoIR *old = _s->nanoIR.exchange(ir, std::memory_order_acq_rel);
     if (old) {
         [self waitForRenderCycles];
         delete old;

@@ -198,14 +198,12 @@ struct Step6CaptureView: View {
     // MARK: Completion
 
     private func completion(_ summary: String) -> some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 20) {
             Spacer()
             Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 64))
+                .font(.system(size: 56))
                 .foregroundStyle(Brand.accent)
             Text("Done!").font(.largeTitle.weight(.semibold))
-            Text("Unplug the short cable (OUT 2R → INPUT) before you play, or you'll get feedback.")
-                .font(.callout).foregroundStyle(.orange)
             Text(summary)
                 .font(.title3)
                 .foregroundStyle(.secondary)
@@ -214,26 +212,49 @@ struct Step6CaptureView: View {
             if let warning = app.capture.warning {
                 StatusBadge(kind: .warning, text: warning).frame(maxWidth: 560)
             }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("To hear it:").font(.headline)
+                instruction(1, "Unplug the short cable from OUT 2R to INPUT.", symbol: "cable.connector.slash")
+                instruction(2, "Plug your guitar into INPUT.", symbol: "guitars")
+                instruction(3, "Unplug the cable from the Mac's headphone jack and plug your headphones in.", symbol: "headphones")
+            }
+            .padding(18)
+            .frame(maxWidth: 560, alignment: .leading)
+            .background(Brand.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Button {
+                openWindow(id: "listen")
+            } label: {
+                Label("Compare with the model", systemImage: "headphones")
+                    .font(.title3.weight(.semibold))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.accent)
+            .controlSize(.large)
             HStack(spacing: 14) {
                 Button {
                     app.captureAnother()
                 } label: {
                     Label("Capture another model", systemImage: "arrow.triangle.2.circlepath")
                 }
-                .buttonStyle(.borderedProminent)
-                Button {
-                    openWindow(id: "listen")
-                } label: {
-                    Label("Compare with the model…", systemImage: "headphones")
-                }
                 Button("Quit") { NSApp.terminate(nil) }
             }
-            .controlSize(.large)
-            Text("Everything stays connected: you start again from the model.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .controlSize(.regular)
             Spacer()
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func instruction(_ n: Int, _ text: String, symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(n)")
+                .font(.callout.weight(.bold))
+                .frame(width: 24, height: 24)
+                .background(Brand.accent.opacity(0.2), in: Circle())
+            Text(text).font(.body)
+            Spacer(minLength: 0)
+            Image(systemName: symbol).foregroundStyle(.secondary)
+        }
     }
 }

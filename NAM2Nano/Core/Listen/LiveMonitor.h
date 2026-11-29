@@ -86,6 +86,10 @@ typedef struct {
 - (void)setCaptureChainFIR:(nullable NSData *)taps scale:(float)scale driveMode:(NSInteger)driveMode
     NS_SWIFT_NAME(setCaptureChain(fir:scale:driveMode:));
 
+/// Impulse response (float32, 48 kHz) convolved with the Nano path before the A/B mix: used when the Nano's
+/// own cab cannot play the IR the NAM path uses. RT-safe swap; nil clears it.
+- (void)setNanoIR:(nullable NSData *)impulse NS_SWIFT_NAME(setNanoIR(_:));
+
 - (LiveMonitorMeters)readMetersResettingPeaks:(BOOL)resetPeaks resetEnergy:(BOOL)resetEnergy
     NS_SWIFT_NAME(readMeters(resettingPeaks:resetEnergy:));
 

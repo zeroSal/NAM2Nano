@@ -108,6 +108,9 @@ final class CaptureSession {
     private(set) var attempt = 0
     /// Analysis of USB In 1 (the Nano's capture signal) recorded during the last capture.
     private(set) var in1Probe: In1Probe?
+    /// The last saved capture: its library id (SaveCaptureResponse) and the slot it was put in, for the A/B.
+    private(set) var lastCaptureID: Data?
+    private(set) var lastCaptureSlot: Int?
     @ObservationIgnored let rtLoop = RealtimeCaptureLoop()
 
     /// Training can no longer be stopped from the Mac once the Nano trains (EXIT is ignored).
@@ -302,6 +305,8 @@ final class CaptureSession {
             }
         }
 
+        lastCaptureID = captureID
+        lastCaptureSlot = savedSlot
         await app.calibrator.exitCaptureMode()
         CaptureHistoryStore.append(CaptureRecord(
             date: Date(),
