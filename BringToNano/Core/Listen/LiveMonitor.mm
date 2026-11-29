@@ -15,7 +15,7 @@
 
 #include "NAMEngine.hpp"
 
-static NSString *const LiveMonitorErrorDomain = @"NAM2Nano.LiveMonitor";
+static NSString *const LiveMonitorErrorDomain = @"BringToNano.LiveMonitor";
 
 namespace
 {
@@ -69,7 +69,7 @@ struct State
     std::atomic<PluginSlot *> plugin{nullptr};
     std::atomic<CaptureChain *> chain{nullptr};
     std::atomic<NanoIR *> nanoIR{nullptr};
-    std::atomic<nam2nano::Engine *> engine{nullptr};
+    std::atomic<bringtonano::Engine *> engine{nullptr};
     std::atomic<uint64_t> cycles{0};
 
     std::atomic<int> processor{0};
@@ -209,7 +209,7 @@ OSStatus renderCallback(void *ref, AudioUnitRenderActionFlags *flags, const Audi
                 s.lastError.store(pst, std::memory_order_relaxed);
             }
         }
-    } else if (nam2nano::Engine *e = s.engine.load(std::memory_order_acquire)) {
+    } else if (bringtonano::Engine *e = s.engine.load(std::memory_order_acquire)) {
         e->processMono(s.dry.data(), s.namL.data(), (int)frames);
         memcpy(s.namR.data(), s.namL.data(), sizeof(float) * frames);
         namOK = true;
@@ -451,10 +451,10 @@ AudioObjectID deviceForUID(NSString *uid)
     if (output == kAudioObjectUnknown) return [self fail:@"Output device not found" status:-1 error:error];
 
     // Private aggregate: Nano first (clock, inputs 1…8, outputs 1…8), then the Mac output (drift-compensated).
-    NSString *aggUID = [NSString stringWithFormat:@"com.nam2nano.listen.%@", [NSUUID UUID].UUIDString];
+    NSString *aggUID = [NSString stringWithFormat:@"it.zeroSal.BringToNano.listen.%@", [NSUUID UUID].UUIDString];
     NSDictionary *desc = @{
         @kAudioAggregateDeviceUIDKey : aggUID,
-        @kAudioAggregateDeviceNameKey : @"NAM2Nano Listen",
+        @kAudioAggregateDeviceNameKey : @"Bring to Nano Listen",
         @kAudioAggregateDeviceIsPrivateKey : @1,
         @kAudioAggregateDeviceMainSubDeviceKey : nanoUID,
         @kAudioAggregateDeviceSubDeviceListKey : @[
@@ -618,7 +618,7 @@ AudioObjectID deviceForUID(NSString *uid)
 
 - (void)setInternalEngine:(void *)engineHandle
 {
-    _s->engine.store(static_cast<nam2nano::Engine *>(engineHandle), std::memory_order_release);
+    _s->engine.store(static_cast<bringtonano::Engine *>(engineHandle), std::memory_order_release);
     [self waitForRenderCycles];
 }
 

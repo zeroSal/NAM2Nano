@@ -39,7 +39,7 @@ enum CaptureHistoryStore {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try encoder.encode(all).write(to: fileURL, options: .atomic)
         } catch {
-            NSLog("NAM2Nano: history not saved: \(error)")
+            NSLog("BringToNano: history not saved: \(error)")
         }
     }
 }

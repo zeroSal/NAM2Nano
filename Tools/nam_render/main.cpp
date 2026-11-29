@@ -57,7 +57,7 @@ int main(int argc, char** argv)
   const float inDB = argc > 4 ? std::stof(argv[4]) : 0.0f;
   const float outDB = argc > 5 ? std::stof(argv[5]) : -12.0f;
   auto x = readWav(argv[2]);
-  nam2nano::Engine e(48000.0, 4096);
+  bringtonano::Engine e(48000.0, 4096);
   auto info = e.loadModel(argv[1]);
   e.setInputGainDB(inDB);
   e.setOutputGainDB(outDB);

@@ -257,11 +257,11 @@ final class ListenController {
 
     /// The plugin runs inside macOS's sandboxed AU hosting service, which cannot read every folder
     /// (~/Downloads is refused: the plugin then silently keeps passing the dry signal, or older builds abort).
-    /// Models are therefore copied to ~/Library/Application Support/NAM2Nano/models (same file name).
+    /// Models are therefore copied to ~/Library/Application Support/BringToNano/models (same file name).
     static func pluginReadableCopy(of url: URL, folder: String = "models") -> URL? {
         let fm = FileManager.default
         guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        let dir = support.appendingPathComponent("NAM2Nano/\(folder)", isDirectory: true)
+        let dir = support.appendingPathComponent("BringToNano/\(folder)", isDirectory: true)
         if url.standardizedFileURL.deletingLastPathComponent().path == dir.standardizedFileURL.path { return url }
         do {
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)

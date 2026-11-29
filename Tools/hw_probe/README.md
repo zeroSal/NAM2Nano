@@ -1,15 +1,15 @@
 # hw_probe — hardware probe daemon (development tool)
 
 Small headless app used on 2026-11-26 to reverse-engineer the Nano Cortex USB/BLE behaviour in
-capture mode, before the logic moved into NAM2Nano. It stays connected over BLE and executes
+capture mode, before the logic moved into BringToNano. It stays connected over BLE and executes
 commands written to `~/n2n_cmd`, logging to `~/n2n_probe.log` and recording USB In 1–4 to
-`~/n2nprobe/rec/<tag>_inN.wav`.
+`~/bringtonano-probe/rec/<tag>_inN.wav`.
 
-Build (on the Mac, from a copy in `~/n2nprobe`):
+Build (on the Mac, from a copy in `~/bringtonano-probe`):
 
 ```bash
-mkdir -p ~/n2nprobe && cp Tools/hw_probe/* NAM2Nano/Core/Bluetooth/NanoBLEProtocol.swift ~/n2nprobe/
-cd ~/n2nprobe && mkdir -p N2NProbe.app/Contents/MacOS && cp Info.plist N2NProbe.app/Contents/
+mkdir -p ~/bringtonano-probe && cp Tools/hw_probe/* BringToNano/Core/Bluetooth/NanoBLEProtocol.swift ~/bringtonano-probe/
+cd ~/bringtonano-probe && mkdir -p N2NProbe.app/Contents/MacOS && cp Info.plist N2NProbe.app/Contents/
 swiftc -swift-version 5 -O main.swift NanoBLEProtocol.swift -o N2NProbe.app/Contents/MacOS/N2NProbe
 codesign -f -s - --entitlements ent.plist -o runtime N2NProbe.app
 open N2NProbe.app        # Nano in BLE pairing first; allow mic/Bluetooth prompts

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Build the offline engine test against a NeuralAmpModelerCore checkout.
 #   Tools/engine_test/build.sh [path-to-NeuralAmpModelerCore] [extra compiler flags...]
-# Default core path: NAM2Nano/Core/NAM/ThirdParty/NeuralAmpModelerCore (see Scripts/bootstrap.sh)
+# Default core path: BringToNano/Core/NAM/ThirdParty/NeuralAmpModelerCore (see Scripts/bootstrap.sh)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-CORE="${1:-$ROOT/NAM2Nano/Core/NAM/ThirdParty/NeuralAmpModelerCore}"
+CORE="${1:-$ROOT/BringToNano/Core/NAM/ThirdParty/NeuralAmpModelerCore}"
 shift || true
-ENGINE="$ROOT/NAM2Nano/Core/NAM/Engine"
+ENGINE="$ROOT/BringToNano/Core/NAM/Engine"
 OUT="$HERE/build"
 mkdir -p "$OUT"
 CXX="${CXX:-c++}"

@@ -1,4 +1,4 @@
-// engine_test — offline checks for the NAM2Nano C++ engine (runs on macOS or Linux).
+// engine_test — offline checks for the BringToNano C++ engine (runs on macOS or Linux).
 //
 //   Tools/engine_test/build.sh <path-to-NeuralAmpModelerCore> && ./build/engine_test <models...>
 //
@@ -22,7 +22,7 @@
 #include "SignalGenerators.hpp"
 #include "StreamingResampler.hpp"
 
-using namespace nam2nano;
+using namespace bringtonano;
 
 static int gFailures = 0;
 #define CHECK(cond, ...)                                                                                               \

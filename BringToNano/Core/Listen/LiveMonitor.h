@@ -24,7 +24,7 @@ typedef NS_ENUM(NSInteger, LiveMonitorSource) {
 
 typedef NS_ENUM(NSInteger, LiveMonitorProcessor) {
     LiveMonitorProcessorPlugin = 0,   ///< hosted Audio Unit (render block)
-    LiveMonitorProcessorInternal = 1, ///< nam2nano::Engine (NAMProcessorBridge.engineHandle)
+    LiveMonitorProcessorInternal = 1, ///< bringtonano::Engine (NAMProcessorBridge.engineHandle)
 };
 
 typedef struct {
@@ -56,7 +56,7 @@ typedef struct {
 /// `renderBlock` must be the AUAudioUnit's renderBlock, taken after allocateRenderResources;
 /// the input bus must accept mono float 48 kHz, the output bus `outputChannels` (1 or 2) float 48 kHz.
 - (void)setPluginRenderBlock:(nullable AURenderBlock)renderBlock outputChannels:(NSInteger)outputChannels;
-/// nam2nano::Engine* from NAMProcessorBridge.engineHandle (the bridge must outlive its use here). NULL = none.
+/// bringtonano::Engine* from NAMProcessorBridge.engineHandle (the bridge must outlive its use here). NULL = none.
 - (void)setInternalEngine:(nullable void *)engineHandle;
 
 @property (nonatomic) LiveMonitorProcessor processor;

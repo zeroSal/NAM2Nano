@@ -15,9 +15,9 @@
 #include "get_dsp.h"
 
 static_assert(std::is_same<NAM_SAMPLE, float>::value,
-              "NAM2Nano expects NeuralAmpModelerCore built with NAM_SAMPLE_FLOAT defined");
+              "BringToNano expects NeuralAmpModelerCore built with NAM_SAMPLE_FLOAT defined");
 
-namespace nam2nano
+namespace bringtonano
 {
 
 namespace
@@ -387,4 +387,4 @@ float Engine::readInputChannelPeak(int channel, bool reset)
   return reset ? slot.exchange(0.0f) : slot.load();
 }
 
-} // namespace nam2nano
+} // namespace bringtonano

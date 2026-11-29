@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Notification.Name {
     /// Posted by the developer automation to open the Listen & A/B window.
-    static let openListenWindow = Notification.Name("NAM2Nano.openListenWindow")
+    static let openListenWindow = Notification.Name("BringToNano.openListenWindow")
 }
 
 struct WizardContainerView: View {

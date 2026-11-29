@@ -64,11 +64,11 @@ struct OutputPathCalibration: Codable, Equatable {
     var invertedPolarity = false
 }
 
-/// Persistence in ~/Library/Application Support/NAM2Nano.
+/// Persistence in ~/Library/Application Support/BringToNano.
 enum CalibrationStore {
     static var directory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("NAM2Nano", isDirectory: true)
+        return base.appendingPathComponent("BringToNano", isDirectory: true)
     }
 
     private static var stimulusMeta: URL { directory.appendingPathComponent("stimulus.json") }
@@ -137,7 +137,7 @@ enum CalibrationStore {
             try FileManager.default.createDirectory(at: diagnostics, withIntermediateDirectories: true)
             try SignalMath.writeWav(samples, to: diagnostics.appendingPathComponent(name + ".wav"))
         } catch {
-            NSLog("NAM2Nano: diagnostic \(name) not saved: \(error)")
+            NSLog("BringToNano: diagnostic \(name) not saved: \(error)")
         }
     }
 }

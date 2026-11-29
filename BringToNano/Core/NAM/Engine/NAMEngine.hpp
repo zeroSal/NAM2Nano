@@ -1,4 +1,4 @@
-// NAMEngine.hpp — real-time processing core of NAM2Nano (pure C++, no Apple APIs).
+// NAMEngine.hpp — real-time processing core of BringToNano (pure C++, no Apple APIs).
 //
 // Signal path for one host block (48 kHz, the Nano Cortex's fixed USB rate):
 //
@@ -26,7 +26,7 @@
 
 #include "SignalGenerators.hpp"
 
-namespace nam2nano
+namespace bringtonano
 {
 
 enum class SourceMode : int
@@ -156,4 +156,4 @@ private:
   std::array<std::atomic<float>, kMaxChannels> mChannelPeaks{};
 };
 
-} // namespace nam2nano
+} // namespace bringtonano

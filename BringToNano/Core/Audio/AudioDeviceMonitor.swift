@@ -32,7 +32,7 @@ final class AudioDeviceMonitor {
     static let builtInHeadphonesUID = "BuiltInHeadphoneOutputDevice"
 
     /// Output devices usable for CAPTURE IN (the Nano itself is excluded: its USB playback is muted in capture mode)
-    /// and for listening. The app's own private aggregate ("NAM2Nano Listen") is visible to this process only
+    /// and for listening. The app's own private aggregate ("Bring to Nano Listen") is visible to this process only
     /// and is never a valid choice.
     var outputCandidates: [AudioDeviceInfo] {
         allDevices.filter {
@@ -40,7 +40,7 @@ final class AudioDeviceMonitor {
         }
     }
 
-    static let ownDevicePrefix = "com.nam2nano."
+    static let ownDevicePrefix = "it.zeroSal.BringToNano."
     private(set) var lastError: String?
 
     @ObservationIgnored private var devicesListener: AudioObjectPropertyListenerBlock?

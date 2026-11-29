@@ -7,11 +7,11 @@ extension UTType {
 }
 
 @main
-struct NAM2NanoApp: App {
+struct BringToNanoApp: App {
     @State private var app = AppState()
 
     var body: some Scene {
-        Window("NAM2Nano", id: "main") {
+        Window("Bring to Nano", id: "main") {
             WizardContainerView()
                 .environment(app)
                 .frame(width: 860, height: 640)

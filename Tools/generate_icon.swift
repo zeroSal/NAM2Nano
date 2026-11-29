@@ -1,10 +1,10 @@
-// NAM2Nano app icon generator — flat white neural network glyph on a graphite macOS squircle.
+// BringToNano app icon generator — flat white neural network glyph on a graphite macOS squircle.
 //
 // A minimal 1 -> 3 -> 1 neural network, drawn in white.
 //
 // Usage:
 //     xcrun swift Tools/generate_icon.swift [output_dir]
-// Default output: NAM2Nano/Resources/Assets.xcassets/AppIcon.appiconset
+// Default output: BringToNano/Resources/Assets.xcassets/AppIcon.appiconset
 // No dependencies (CoreGraphics + ImageIO).
 import CoreGraphics
 import Foundation
@@ -93,7 +93,7 @@ func writePNG(_ image: CGImage, to url: URL) {
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
 let out = CommandLine.arguments.count > 1
     ? URL(fileURLWithPath: CommandLine.arguments[1])
-    : root.appendingPathComponent("NAM2Nano/Resources/Assets.xcassets/AppIcon.appiconset")
+    : root.appendingPathComponent("BringToNano/Resources/Assets.xcassets/AppIcon.appiconset")
 try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
 writePNG(render(size: 1024), to: out.appendingPathComponent("icon_1024.png"))

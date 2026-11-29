@@ -1,4 +1,4 @@
-// NAM2Nano hardware probe: maps Nano Cortex USB routing in play mode vs capture mode.
+// BringToNano hardware probe: maps Nano Cortex USB routing in play mode vs capture mode.
 // Compiled together with NanoBLEProtocol.swift. Launched via `open` so TCC prompts reach the GUI.
 import AppKit
 import AVFoundation
@@ -302,7 +302,7 @@ func lit(_ l: [Double], base: [Double]) -> String {
 
 let home = FileManager.default.homeDirectoryForCurrentUser
 let cmdURL = home.appendingPathComponent("n2n_cmd")
-let recDir = home.appendingPathComponent("n2nprobe/rec")
+let recDir = home.appendingPathComponent("bringtonano-probe/rec")
 
 @MainActor func sleep(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
 
@@ -718,7 +718,7 @@ func readWav(_ path: String) -> [Float]? {
 }
 
 @MainActor func main() async {
-    log("NAM2Nano probe daemon")
+    log("BringToNano probe daemon")
     let ok = await AVCaptureDevice.requestAccess(for: .audio)
     log("Mic permission: \(ok)")
     guard let dev = allDevices().first(where: { deviceName($0).localizedCaseInsensitiveContains("nano") }) else { log("Nano not found on USB"); exit(1) }

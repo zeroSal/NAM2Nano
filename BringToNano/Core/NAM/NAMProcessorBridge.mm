@@ -1,4 +1,4 @@
-// NAMProcessorBridge.mm — Objective-C++ wrapper around nam2nano::Engine.
+// NAMProcessorBridge.mm — Objective-C++ wrapper around bringtonano::Engine.
 
 #import "NAMProcessorBridge.h"
 
@@ -11,14 +11,14 @@
 
 #include "Engine/NAMEngine.hpp"
 
-static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
+static NSString *const NAMBridgeErrorDomain = @"BringToNano.NAMProcessorBridge";
 
 @interface NAMModelLoadResult ()
-- (instancetype)initWithInfo:(const nam2nano::ModelLoadInfo &)info;
+- (instancetype)initWithInfo:(const bringtonano::ModelLoadInfo &)info;
 @end
 
 @implementation NAMModelLoadResult
-- (instancetype)initWithInfo:(const nam2nano::ModelLoadInfo &)info {
+- (instancetype)initWithInfo:(const bringtonano::ModelLoadInfo &)info {
     if ((self = [super init])) {
         _modelSampleRate = info.modelSampleRate;
         _resampling = info.resampling;
@@ -31,7 +31,7 @@ static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
 @end
 
 @implementation NAMProcessorBridge {
-    std::unique_ptr<nam2nano::Engine> _engine;
+    std::unique_ptr<bringtonano::Engine> _engine;
     float _inputGainDB;
     float _outputGainDB;
     float _toneFrequency;
@@ -42,7 +42,7 @@ static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
 
 - (instancetype)initWithHostSampleRate:(double)sampleRate maxBlockSize:(NSInteger)maxBlockSize {
     if ((self = [super init])) {
-        _engine = std::make_unique<nam2nano::Engine>(sampleRate, (int)maxBlockSize);
+        _engine = std::make_unique<bringtonano::Engine>(sampleRate, (int)maxBlockSize);
         _toneFrequency = 1000.0f;
         _generatorLevelDB = -20.0f;
         _outputMuted = YES;
@@ -79,7 +79,7 @@ static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
 - (double)hostSampleRate { return _engine->hostSampleRate(); }
 
 - (NAMSourceMode)sourceMode { return (NAMSourceMode)_engine->sourceMode(); }
-- (void)setSourceMode:(NAMSourceMode)sourceMode { _engine->setSourceMode((nam2nano::SourceMode)sourceMode); }
+- (void)setSourceMode:(NAMSourceMode)sourceMode { _engine->setSourceMode((bringtonano::SourceMode)sourceMode); }
 
 - (NSInteger)sourceChannel { return _engine->sourceChannel(); }
 - (void)setSourceChannel:(NSInteger)sourceChannel { _engine->setSourceChannel((int)sourceChannel); }
@@ -133,7 +133,7 @@ static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
                                  error:(NSError **)error {
     try {
         constexpr int kBlock = 4096;
-        nam2nano::Engine engine(48000.0, kBlock);
+        bringtonano::Engine engine(48000.0, kBlock);
         const auto info = engine.loadModel(std::string(path.fileSystemRepresentation));
         if (loadResult) *loadResult = [[NAMModelLoadResult alloc] initWithInfo:info];
         engine.setInputGainDB(inputGainDB);
@@ -177,9 +177,9 @@ static NSString *const NAMBridgeErrorDomain = @"NAM2Nano.NAMProcessorBridge";
 
 void NAMEngineRender(void *engineHandle, const float *const *inputs, int numInputs, float *const *outputs,
                      int numOutputs, int outputChannel, int frames) {
-    static_cast<nam2nano::Engine *>(engineHandle)->render(inputs, numInputs, outputs, numOutputs, outputChannel, frames);
+    static_cast<bringtonano::Engine *>(engineHandle)->render(inputs, numInputs, outputs, numOutputs, outputChannel, frames);
 }
 
 void NAMEngineReportHostError(void *engineHandle) {
-    static_cast<nam2nano::Engine *>(engineHandle)->reportHostError();
+    static_cast<bringtonano::Engine *>(engineHandle)->reportHostError();
 }

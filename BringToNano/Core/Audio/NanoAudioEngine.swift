@@ -27,7 +27,7 @@ enum NanoAudioEngineError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .microphoneDenied:
-            return "Audio input access denied. Enable NAM2Nano in System Settings → Privacy & Security → Microphone."
+            return "Audio input access denied. Enable Bring to Nano in System Settings → Privacy & Security → Microphone."
         case .coreAudio(let what, let status): return "CoreAudio: \(what) failed (\(status))."
         case .noNanoDevice: return "Nano Cortex USB device not found."
         case .noOutputDevice: return "Output device for CAPTURE IN not found."

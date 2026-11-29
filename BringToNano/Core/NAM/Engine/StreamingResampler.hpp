@@ -15,7 +15,7 @@
 #include <cstring>
 #include <vector>
 
-namespace nam2nano
+namespace bringtonano
 {
 
 class StreamingResampler
@@ -154,4 +154,4 @@ private:
   double mPos = 0.0;
 };
 
-} // namespace nam2nano
+} // namespace bringtonano

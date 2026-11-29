@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>NAM2Nano</string>
+	<string>Bring to Nano</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,11 +25,11 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>NAM2Nano uses Bluetooth to control the Nano Cortex: starting the capture, setting levels and saving metadata.</string>
+	<string>Bring to Nano uses Bluetooth to control the Nano Cortex: starting the capture, setting levels and saving metadata.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>NAM2Nano reads the Nano Cortex USB audio (the capture test signal) to process it with the NAM model. Nothing is recorded.</string>
+	<string>Bring to Nano reads the Nano Cortex USB audio (the capture test signal) to process it with the NAM model. Nothing is recorded.</string>
 	<key>NSHumanReadableCopyright</key>
-	<string>NAM2Nano — uses NeuralAmpModelerCore (MIT, Steven Atkinson).</string>
+	<string>Bring to Nano — uses NeuralAmpModelerCore (MIT, Steven Atkinson).</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

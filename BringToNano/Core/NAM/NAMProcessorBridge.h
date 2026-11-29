@@ -1,4 +1,4 @@
-// NAMProcessorBridge.h — Objective-C facade over the C++ nam2nano::Engine.
+// NAMProcessorBridge.h — Objective-C facade over the C++ bringtonano::Engine.
 //
 // Pure Objective-C/C header (no C++), imported by Swift through the bridging header.
 // All model loading happens off the real-time thread; NAMEngineRender() is the only

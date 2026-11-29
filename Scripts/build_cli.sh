@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Build build/NAM2Nano.app with the macOS Command Line Tools only (no Xcode, no XcodeGen).
+# Build build/BringToNano.app with the macOS Command Line Tools only (no Xcode, no XcodeGen).
 #   Scripts/build_cli.sh            # incremental release build
 #   CLEAN=1 Scripts/build_cli.sh    # rebuild everything
 # Requires Scripts/bootstrap.sh to have fetched NeuralAmpModelerCore + Eigen.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$ROOT/NAM2Nano"
+SRC="$ROOT/BringToNano"
 CORE="$SRC/Core/NAM/ThirdParty/NeuralAmpModelerCore"
 OUT="${OUT:-$ROOT/build}"
 OBJ="$OUT/obj"
-APP="$OUT/NAM2Nano.app"
+APP="$OUT/BringToNano.app"
 ARCH="$(uname -m)"
 TARGET="$ARCH-apple-macos14.0"
 # SwiftUI in the macOS 27 SDK implements @State & co. as macros whose plugin ships only with Xcode:
@@ -99,14 +99,14 @@ done < <(find "$SRC" -name '*.swift' -not -path '*/ThirdParty/*' | sort)
 echo "  swiftc (${#SWIFT_FILES[@]} files)"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 xcrun swiftc -O -target "$TARGET" -sdk "$SDK" -swift-version 5 -parse-as-library \
-  -module-name NAM2Nano -module-cache-path "$OUT/ModuleCache" \
-  -import-objc-header "$SRC/NAM2Nano-Bridging-Header.h" -I"$SRC" \
+  -module-name BringToNano -module-cache-path "$OUT/ModuleCache" \
+  -import-objc-header "$SRC/BringToNano-Bridging-Header.h" -I"$SRC" \
   "${SWIFT_FILES[@]}" "${OBJS[@]}" -lc++ -framework CoreAudioKit -framework Accelerate \
-  -o "$APP/Contents/MacOS/NAM2Nano"
+  -o "$APP/Contents/MacOS/BringToNano"
 
 # ---- Bundle -------------------------------------------------------------------------------
-sed -e 's/$(EXECUTABLE_NAME)/NAM2Nano/' -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/com.nam2nano.app/' \
-    -e 's/$(PRODUCT_NAME)/NAM2Nano/' -e 's/$(MARKETING_VERSION)/1.1.0/' -e 's/$(CURRENT_PROJECT_VERSION)/2/' \
+sed -e 's/$(EXECUTABLE_NAME)/BringToNano/' -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/it.zeroSal.BringToNano/' \
+    -e 's/$(PRODUCT_NAME)/BringToNano/' -e 's/$(MARKETING_VERSION)/1.1.0/' -e 's/$(CURRENT_PROJECT_VERSION)/2/' \
     -e 's/$(MACOSX_DEPLOYMENT_TARGET)/14.0/' "$SRC/Resources/Info.plist" > "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
 printf 'APPL????' > "$APP/Contents/PkgInfo"
@@ -116,5 +116,5 @@ rm -rf "$ICONSET"; mkdir -p "$ICONSET"
 for f in "$SRC/Resources/Assets.xcassets/AppIcon.appiconset"/icon_*x*.png; do cp "$f" "$ICONSET/"; done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
-codesign --force --sign - --options runtime --entitlements "$SRC/Resources/NAM2Nano.entitlements" "$APP"
+codesign --force --sign - --options runtime --entitlements "$SRC/Resources/BringToNano.entitlements" "$APP"
 echo "built $APP"

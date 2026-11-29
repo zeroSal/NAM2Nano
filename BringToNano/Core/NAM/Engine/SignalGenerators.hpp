@@ -9,7 +9,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace nam2nano
+namespace bringtonano
 {
 
 class SineGenerator
@@ -76,4 +76,4 @@ private:
   float b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
 };
 
-} // namespace nam2nano
+} // namespace bringtonano

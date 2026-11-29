@@ -1,8 +1,8 @@
 import Foundation
 
 /// Developer automation, active only when the app is launched with `-automation`
-/// (e.g. `open NAM2Nano.app --args -automation`). Reads one command per line from
-/// ~/nam2nano-automation.txt and logs to ~/nam2nano-automation.log, so the whole flow can
+/// (e.g. `open BringToNano.app --args -automation`). Reads one command per line from
+/// ~/bringtonano-automation.txt and logs to ~/bringtonano-automation.log, so the whole flow can
 /// be exercised on real hardware from a terminal/SSH session.
 ///
 /// Commands: status · ble · stimulus · output · nam <path> · name <text> · capture · goto <step 0-5> · quit
@@ -12,8 +12,8 @@ final class Automation {
     static var isEnabled: Bool { CommandLine.arguments.contains("-automation") }
 
     private let app: AppState
-    private let cmdURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("nam2nano-automation.txt")
-    private let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("nam2nano-automation.log")
+    private let cmdURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("bringtonano-automation.txt")
+    private let logURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("bringtonano-automation.log")
     private var busy = false
     private var lastPhase = ""
 
