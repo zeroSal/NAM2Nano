@@ -27,7 +27,7 @@ targets:
       base:
         PRODUCT_NAME: BringToNano
         PRODUCT_BUNDLE_IDENTIFIER: it.zeroSal.BringToNano
-        MARKETING_VERSION: "1.1.0"
+        MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_FILE: BringToNano/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: BringToNano/Resources/BringToNano.entitlements
