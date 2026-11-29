@@ -1,0 +1,113 @@
+name: CI
+
+on:
+    push:
+        branches: [main, staging]
+        tags: ["*"]
+    pull_request:
+
+# A run superseded by a newer push on the same ref is cancelled (never a tag run).
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+permissions:
+    contents: read
+
+jobs:
+    check-tag:
+        if: github.ref_type == 'tag'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Tag is X.Y.Z and matches version.json
+              run: |
+                  tag="${GITHUB_REF_NAME}"
+                  if [[ ! $tag =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                    echo "Tag $tag is not valid. Must be X.Y.Z"
+                    exit 1
+                  fi
+                  version=$(jq -r .version version.json)
+                  if [[ $version != "$tag" ]]; then
+                    echo "version.json says $version, tag is $tag: create releases with ./release.sh"
+                    exit 1
+                  fi
+                  echo "Tag $tag is valid"
+
+    syntax:
+        runs-on: macos-26
+        steps:
+            - uses: actions/checkout@v4
+            - run: Scripts/check.sh
+
+    markdown-lint:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+            - run: npx --yes markdownlint-cli2
+
+    shell-lint:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - run: shellcheck release.sh Scripts/*.sh Tools/*/build.sh
+
+    swift-lint:
+        needs: syntax
+        runs-on: macos-26
+        steps:
+            - uses: actions/checkout@v4
+            - run: Scripts/lint.sh
+
+    test:
+        needs: syntax
+        runs-on: macos-26
+        steps:
+            - uses: actions/checkout@v4
+            - name: Fetch NeuralAmpModelerCore
+              run: Scripts/bootstrap.sh
+            - name: Engine test
+              run: |
+                  Tools/engine_test/build.sh
+                  Tools/engine_test/build/engine_test
+
+    build:
+        if: github.ref_type == 'tag'
+        needs: [check-tag, markdown-lint, shell-lint, swift-lint, test]
+        runs-on: macos-26
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  fetch-depth: 0 # the build number is the commit count
+            - name: Fetch NeuralAmpModelerCore
+              run: Scripts/bootstrap.sh
+            - name: Build
+              run: CLEAN=1 Scripts/build_cli.sh
+            - name: Package
+              run: |
+                  ditto -c -k --keepParent build/BringToNano.app "build/BringToNano-${GITHUB_REF_NAME}-macos-$(uname -m).zip"
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: app
+                  path: build/BringToNano-*.zip
+                  retention-days: 2
+
+    release:
+        if: github.ref_type == 'tag'
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: app
+            - name: Create the release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh release create "$GITHUB_REF_NAME" BringToNano-*.zip \
+                    --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

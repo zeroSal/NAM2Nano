@@ -1,0 +1,14 @@
+{
+    "config": {
+        "default": true,
+        // The paragraphs are written on one line or wrapped freely: a fixed
+        // width would only add noise to the diffs.
+        "MD013": false
+    },
+    "globs": ["**/*.md"],
+    "ignores": [
+        "build/**",
+        "BringToNano/Core/NAM/ThirdParty/**",
+        "Tools/*/build/**"
+    ]
+}

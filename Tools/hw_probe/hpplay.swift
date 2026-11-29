@@ -25,11 +25,11 @@ let st = S(); st.amp = amp
 var cb = AURenderCallbackStruct(inputProc: { ref, _, _, _, frames, io in
     let s = Unmanaged<S>.fromOpaque(ref).takeUnretainedValue()
     let l = UnsafeMutableAudioBufferListPointer(io!)
-    let L = l[0].mData!.assumingMemoryBound(to: Float.self), R = l[1].mData!.assumingMemoryBound(to: Float.self)
+    let left = l[0].mData!.assumingMemoryBound(to: Float.self), right = l[1].mData!.assumingMemoryBound(to: Float.self)
     for k in 0..<Int(frames) {
         let t = s.n + k; let seg = t < 48000 ? -1 : (t - 48000) / (48000 * 4)
         let v = s.amp * Float(sin(2 * Double.pi * 1000 * Double(t) / 48000))
-        switch seg { case 0: L[k] = v; R[k] = 0; case 1: L[k] = 0; R[k] = v; case 2: L[k] = v; R[k] = v; case 3: L[k] = v; R[k] = -v; default: L[k] = 0; R[k] = 0 }
+        switch seg { case 0: left[k] = v; right[k] = 0; case 1: left[k] = 0; right[k] = v; case 2: left[k] = v; right[k] = v; case 3: left[k] = v; right[k] = -v; default: left[k] = 0; right[k] = 0 }
     }
     s.n += Int(frames); return noErr
 }, inputProcRefCon: Unmanaged.passUnretained(st).toOpaque())

@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// Debug window (menu Debug → Monitor BLE): live GATT traffic + manual hex sender,
 /// to adapt the reverse-engineered protocol during the first tests on real hardware.

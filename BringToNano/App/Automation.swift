@@ -124,7 +124,7 @@ final class Automation {
             await wait(until: { !app.capture.phase.isActive }, timeout: 900)
             if let p = app.capture.in1Probe {
                 log(p.summary)
-                p.table.forEach { log($0) }
+                for line in p.table { log(line) }
             }
             if !app.capture.stats.loopLatencySamples.isEmpty {
                 log("loop latency (samples): " + app.capture.stats.loopLatencySamples.map(String.init).joined(separator: " "))

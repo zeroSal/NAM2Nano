@@ -11,12 +11,15 @@ CORE="$SRC/Core/NAM/ThirdParty/NeuralAmpModelerCore"
 OUT="${OUT:-$ROOT/build}"
 OBJ="$OUT/obj"
 APP="$OUT/BringToNano.app"
+# Version from version.json (written by release.sh); the build number is the commit count.
+VERSION="${VERSION:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/version.json")}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
 ARCH="$(uname -m)"
 TARGET="$ARCH-apple-macos14.0"
 # SwiftUI in the macOS 27 SDK implements @State & co. as macros whose plugin ships only with Xcode:
 # prefer the newest 26.x SDK of the Command Line Tools (override with SDK=/path/to/sdk).
 if [ -z "${SDK:-}" ]; then
-  SDK="$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX26*.sdk 2>/dev/null | sort -V | tail -1)"
+  SDK="$(find /Library/Developer/CommandLineTools/SDKs -maxdepth 1 -name 'MacOSX26*.sdk' 2>/dev/null | sort -V | tail -1)"
   [ -n "$SDK" ] || SDK="$(xcrun --show-sdk-path)"
 fi
 echo "SDK: $SDK"
@@ -44,7 +47,7 @@ OBJS=()
 pids=()
 i=0
 for src in "${CXX_SOURCES[@]}"; do
-  obj="$OBJ/$(echo "${src#$ROOT/}" | tr '/' '_' ).o"
+  obj="$OBJ/$(echo "${src#"$ROOT"/}" | tr '/' '_' ).o"
   OBJS+=("$obj")
   compile_one "$src" "$obj" "${CXXFLAGS[@]}" &
   pids+=($!)
@@ -70,7 +73,7 @@ rm -rf "$SWIFT_TMP"
 mkdir -p "$SWIFT_TMP"
 SWIFT_FILES=()
 while IFS= read -r f; do
-  rel="${f#$SRC/}"
+  rel="${f#"$SRC"/}"
   dst="$SWIFT_TMP/$(echo "$rel" | tr '/' '_')"
   python3 - "$f" "$dst" <<'PY'
 import sys
@@ -105,8 +108,9 @@ xcrun swiftc -O -target "$TARGET" -sdk "$SDK" -swift-version 5 -parse-as-library
   -o "$APP/Contents/MacOS/BringToNano"
 
 # ---- Bundle -------------------------------------------------------------------------------
+# shellcheck disable=SC2016  # $(…) are Info.plist placeholders, not shell expansions
 sed -e 's/$(EXECUTABLE_NAME)/BringToNano/' -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/it.zeroSal.BringToNano/' \
-    -e 's/$(PRODUCT_NAME)/BringToNano/' -e 's/$(MARKETING_VERSION)/1.1.0/' -e 's/$(CURRENT_PROJECT_VERSION)/2/' \
+    -e 's/$(PRODUCT_NAME)/BringToNano/' -e "s/\$(MARKETING_VERSION)/$VERSION/" -e "s/\$(CURRENT_PROJECT_VERSION)/$BUILD_NUMBER/" \
     -e 's/$(MACOSX_DEPLOYMENT_TARGET)/14.0/' "$SRC/Resources/Info.plist" > "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$APP/Contents/Info.plist" 2>/dev/null || true
 printf 'APPL????' > "$APP/Contents/PkgInfo"

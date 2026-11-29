@@ -1,6 +1,6 @@
+import AVFoundation
 import AppKit
 import AudioToolbox
-import AVFoundation
 import CoreAudioKit
 
 /// Hosts the Neural Amp Modeler Audio Unit (the official plugin, AUv2 by Steven Atkinson, or a fork

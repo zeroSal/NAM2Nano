@@ -21,7 +21,7 @@ permission and CoreAudio returns silence.
 Commands (one per line in `~/n2n_cmd`):
 
 | Command | Effect |
-|---|---|
+| --- | --- |
 | `devices`, `lat`, `state` | list CoreAudio devices / latencies, BLE state |
 | `enter outlvl=N gain=N` / `exit` | fresh capture mode with levels / back to play mode |
 | `levels secs=N` | per-channel USB input RMS |

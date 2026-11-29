@@ -283,12 +283,12 @@ extension NanoBLEManager: CBCentralManagerDelegate {
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
-                                    advertisementData: [String: Any], rssi RSSI: NSNumber) {
+                                    advertisementData: [String: Any], rssi: NSNumber) {
         let advName = advertisementData[CBAdvertisementDataLocalNameKey] as? String
         MainActor.assumeIsolated {
             let name = advName ?? peripheral.name
             guard self.peripheral == nil, NanoBLEUUID.nameMatches(name) else { return }
-            appendLog(.info, "Found \(name ?? "?") (RSSI \(RSSI))")
+            appendLog(.info, "Found \(name ?? "?") (RSSI \(rssi))")
             connect(peripheral)
         }
     }

@@ -1,7 +1,7 @@
 // BringToNano hardware probe: maps Nano Cortex USB routing in play mode vs capture mode.
 // Compiled together with NanoBLEProtocol.swift. Launched via `open` so TCC prompts reach the GUI.
-import AppKit
 import AVFoundation
+import AppKit
 import AudioToolbox
 import CoreAudio
 import CoreBluetooth
@@ -429,11 +429,11 @@ func hpTestSignal() -> ([Float], [(String, Int)]) {
         }
     }
     func ess(_ f1: Double, _ f2: Double, _ db: Double, _ sec: Double) {
-        let a = pow(10, db / 20); let n = Int(sec * sr); let L = sec / log(f2 / f1)
+        let a = pow(10, db / 20); let n = Int(sec * sr); let tau = sec / log(f2 / f1)
         for k in 0..<n {
             let t = Double(k) / sr
             let fade = min(1.0, Double(k) / 2400, Double(n - k) / 2400)
-            s.append(Float(a * fade * sin(2 * .pi * f1 * L * (exp(t / L) - 1))))
+            s.append(Float(a * fade * sin(2 * .pi * f1 * tau * (exp(t / tau) - 1))))
         }
     }
     silence(2); mark("sine1k_-20"); sine(1000, -20, 3)
@@ -464,8 +464,8 @@ func readWav(_ path: String) -> [Float]? {
                     switch (fmt, bits) {
                     case (3, 32): out[k] = raw.loadUnaligned(fromByteOffset: o, as: Float.self)
                     case (1, 16): out[k] = Float(raw.loadUnaligned(fromByteOffset: o, as: Int16.self)) / 32768
-                    case (1, 24): out[k] = Float(Int32(bitPattern: UInt32(b[o]) << 8 | UInt32(b[o + 1]) << 16 | UInt32(b[o + 2]) << 24) >> 8) / 8388608
-                    case (1, 32): out[k] = Float(raw.loadUnaligned(fromByteOffset: o, as: Int32.self)) / 2147483648
+                    case (1, 24): out[k] = Float(Int32(bitPattern: UInt32(b[o]) << 8 | UInt32(b[o + 1]) << 16 | UInt32(b[o + 2]) << 24) >> 8) / 8_388_608
+                    case (1, 32): out[k] = Float(raw.loadUnaligned(fromByteOffset: o, as: Int32.self)) / 2_147_483_648
                     default: break
                     }
                 }

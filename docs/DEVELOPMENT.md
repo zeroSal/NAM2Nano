@@ -13,10 +13,29 @@ It checks: the 48k↔44.1k/96k resampler (0.00 dB gain, SNR > 84 dB, zero jitter
 calibration, loading/processing of every `.nam` passed in (A1, A2, LSTM, Slimmable, condition DSP),
 zero underruns, and model hot-swap while rendering (also clean under ThreadSanitizer).
 
+## Checks
+
+```bash
+Scripts/check.sh               # syntax: Swift, shell, plists, JSON, project.yml
+Scripts/lint.sh                # swift-format code rules (.swift-format); layout findings are ignored
+npx markdownlint-cli2          # Markdown (.markdownlint-cli2.jsonc)
+shellcheck release.sh Scripts/*.sh Tools/*/build.sh
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs them, plus the engine test, on every push to `main` or
+`staging` and on pull requests.
+
+## Release
+
+From `staging`, run `./release.sh`: it asks for the new version (X.Y.Z), writes it to `version.json` and
+`project.yml`, commits, pushes and pushes the tag. The tag pipeline checks that the tag matches `version.json`,
+builds `BringToNano.app` (ad-hoc signed, not notarized) and publishes it as a zip in a GitHub release.
+Then merge `staging` into `main`.
+
 ## Architecture
 
 | Area | File | Notes |
-|---|---|---|
+| --- | --- | --- |
 | App / state machine | `App/AppState.swift`, `App/AppSettings.swift` | `@Observable`; a step unlocks only after its check passes |
 | USB / CoreAudio | `Core/Audio/AudioDeviceMonitor.swift` | Nano + output device (built-in headphones by default) |
 | Audio engines | `Core/Audio/NanoAudioEngine.swift` | Nano input AUHAL + `OutputPlayer` on the Mac output (calibration) |
