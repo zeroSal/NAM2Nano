@@ -276,7 +276,10 @@ final class CaptureSession {
         progress = 1
         let meta = app.metadata
         phase = .saving("Saving on the Nano Cortex…")
-        ble.send(NanoCommand.saveCapture(name: meta.trimmedName, firmwareType: meta.category.firmwareType), label: "Save capture")
+        ble.send(NanoCommand.saveCapture(name: meta.trimmedName, firmwareType: meta.category.firmwareType,
+                                         gain: Int(meta.gainLevel.rounded()), tags: [meta.gainCharacter.title],
+                                         description: meta.notes),
+                 label: "Save capture")
         let saveReply = await ble.waitFor(timeout: 12) { if case .saveResponse = $0 { return true } else { return false } }
         guard case .saveResponse(let ok, let captureID, let reason)? = saveReply else {
             phase = .failed("The Nano Cortex didn't confirm the save. You can save it on the pedal by holding SAVE.")

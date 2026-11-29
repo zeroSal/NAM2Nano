@@ -1,8 +1,8 @@
 import Foundation
 
-/// Device category shown in the UI. The Nano Cortex firmware only knows four capture
-/// types (`amp_head`, `amp_and_cab`, `cab`, `pedal` — as decoded from Cortex Cloud by
-/// the nano-cortex-editor project), so the richer UI categories map onto those.
+/// Device category shown in the UI. The Nano Cortex capture types are `amp_head`, `amp_and_cab`,
+/// `cab`, `pedal` (decoded from Cortex Cloud by the nano-cortex-editor project) plus `amp_combo`
+/// (seen in the Nano's library), so the richer UI categories map onto those.
 enum NanoDeviceCategory: String, CaseIterable, Identifiable, Codable, Sendable {
     case ampHead
     case ampAndCab
@@ -39,7 +39,8 @@ enum NanoDeviceCategory: String, CaseIterable, Identifiable, Codable, Sendable {
     var firmwareType: String {
         switch self {
         case .ampHead, .preamp: return "amp_head"
-        case .ampAndCab, .combo: return "amp_and_cab"
+        case .ampAndCab: return "amp_and_cab"
+        case .combo: return "amp_combo" // seen in the Nano's library on captures from Cortex Cloud
         case .pedal: return "pedal"
         case .cab: return "cab"
         }

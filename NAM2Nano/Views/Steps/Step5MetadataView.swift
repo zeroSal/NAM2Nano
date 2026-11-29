@@ -67,7 +67,7 @@ struct Step5MetadataView: View {
                         .scrollContentBackground(.hidden)
                         .padding(4)
                         .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                    Text("Gain and notes are saved in this app only.")
+                    Text("Gain, character and notes are saved on the Nano with the capture (long notes are shortened).")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

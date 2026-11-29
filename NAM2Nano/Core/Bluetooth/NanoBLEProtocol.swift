@@ -255,8 +255,21 @@ enum NanoCommand {
     }
 
     /// Save the finished capture into "My Neural Captures".
-    static func saveCapture(name: String, firmwareType: String) -> Data {
-        let record = Proto.stringField(2, name) + Proto.stringField(6, firmwareType) + Proto.stringField(10, "guitar")
+    ///
+    /// NeuralCaptureRecord fields, as the Nano reports them in its library (RetrieveLibraryContent 77) and in
+    /// nano-cortex-editor: 2 name, 5 description, 6 type, 7 tags (repeated), 8 gain (1…10), 10 instrument.
+    /// 5, 7 and 8 are inferred from the library and not confirmed against Cortex Cloud's own save message.
+    /// The frame is a single packet (length byte), so the description is shortened to fit.
+    static func saveCapture(name: String, firmwareType: String, gain: Int, tags: [String], description: String) -> Data {
+        let head = Proto.stringField(2, name) + Proto.stringField(6, firmwareType)
+        let tail = tags.filter { !$0.isEmpty }.flatMap { Proto.stringField(7, $0) }
+            + Proto.varintField(8, max(1, min(10, gain)))
+            + Proto.stringField(10, "guitar")
+        // frame = [len][C0] + [0x22][record length varint (≤ 2 B)] + record + [u32 type]; len = frame.count - 2 ≤ 255
+        let budget = 255 - 4 - 3 - head.count - tail.count - 3 // 3: description tag + length varint
+        var text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.utf8.count > max(0, budget) { text.removeLast() }
+        let record = head + (text.isEmpty ? [] : Proto.stringField(5, text)) + tail
         return NanoFrame.build(.saveCapture, Proto.bytesField(4, record))
     }
 
