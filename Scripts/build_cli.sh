@@ -54,7 +54,8 @@ for src in "${CXX_SOURCES[@]}"; do
   i=$((i + 1))
   if [ $((i % JOBS)) -eq 0 ]; then for p in "${pids[@]}"; do wait "$p"; done; pids=(); fi
 done
-for p in "${pids[@]}"; do wait "$p"; done
+# bash 3.2 with set -u rejects an empty array: pids is empty when JOBS divides the source count.
+for p in ${pids[@]+"${pids[@]}"}; do wait "$p"; done
 
 BRIDGE_OBJ="$OBJ/NAMProcessorBridge.o"
 compile_one "$SRC/Core/NAM/NAMProcessorBridge.mm" "$BRIDGE_OBJ" "${CXXFLAGS[@]}" -fobjc-arc -I"$SRC/Core/NAM"
