@@ -361,7 +361,7 @@ final class CaptureSession {
         for attempt in 1...maxAttempts {
             phase = .preparing(attempt == 1 ? "Starting the Nano Cortex…" : "Starting the Nano Cortex again…")
             guard await app.calibrator.enterFreshCaptureMode(outputLevelRaw: 0, captureInRaw: gainRaw) else {
-                return .failed("The Nano Cortex didn't respond. Try again.")
+                return .failed(app.calibrator.captureModeFailure)
             }
             captureInRaw = gainRaw
             if Task.isCancelled { return .cancelled }

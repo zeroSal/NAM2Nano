@@ -14,6 +14,8 @@ final class CaptureCalibrator {
     private let audio: NanoAudioEngine
     private let ble: NanoBLEManager
     private let settings: AppSettings
+    /// Why the last `enterFreshCaptureMode` failed, for the UI.
+    private(set) var captureModeFailure = "The Nano Cortex didn't respond. Try again."
 
     init(audio: NanoAudioEngine, ble: NanoBLEManager, settings: AppSettings) {
         self.audio = audio
@@ -44,7 +46,17 @@ final class CaptureCalibrator {
         ble.send(NanoCommand.enterCaptureMode, label: "Enter capture mode")
         _ = await ble.waitFor(timeout: 3) { if case .other(let t) = $0, t == 73 { return true } else { return false } }
         await sleep(0.3)
-        guard await queryCaptureMode() == true else { return false }
+        switch await queryCaptureMode() {
+        case true?:
+            break
+        case false?:
+            // It answers but ignores the command: the pedal is locked (unlocked by holding EXIT for 3 s).
+            captureModeFailure = "The Nano Cortex stayed in play mode: it is probably locked. Hold EXIT for 3 seconds to unlock it, then try again."
+            return false
+        case nil:
+            captureModeFailure = "The Nano Cortex didn't respond over Bluetooth. Try again, or reconnect it in step 2."
+            return false
+        }
         if let o = outputLevelRaw {
             ble.send(NanoCommand.setCaptureValue(.outputLevel, raw: o), label: "OUTPUT LEVEL = \(o)")
         }
@@ -103,7 +115,7 @@ final class CaptureCalibrator {
         for attempt in 1...maxAttempts {
             status(attempt == 1 ? "Starting…" : "Trying again…", nil)
             guard await enterFreshCaptureMode(outputLevelRaw: nil, captureInRaw: 0) else {
-                throw CalibrationError.message("The Nano Cortex didn't respond. Try again.")
+                throw CalibrationError.message(captureModeFailure)
             }
             let outputLevel = ble.outputLevelRaw ?? 172
             CLStartRecording(link)

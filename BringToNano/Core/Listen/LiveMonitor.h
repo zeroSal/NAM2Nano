@@ -90,6 +90,10 @@ typedef struct {
 /// own cab cannot play the IR the NAM path uses. RT-safe swap; nil clears it.
 - (void)setNanoIR:(nullable NSData *)impulse NS_SWIFT_NAME(setNanoIR(_:));
 
+/// Impulse response (float32, 48 kHz) convolved with the NAM path after the model (the tone browser's cab,
+/// used with the built-in engine). Not applied in the capture loop. RT-safe swap; nil clears it.
+- (void)setNAMIR:(nullable NSData *)impulse NS_SWIFT_NAME(setNAMIR(_:));
+
 - (LiveMonitorMeters)readMetersResettingPeaks:(BOOL)resetPeaks resetEnergy:(BOOL)resetEnergy
     NS_SWIFT_NAME(readMeters(resettingPeaks:resetEnergy:));
 

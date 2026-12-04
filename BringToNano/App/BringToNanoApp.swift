@@ -24,6 +24,8 @@ struct BringToNanoApp: App {
             CommandMenu("Listen") {
                 OpenWindowButton(title: "Listen & A/B", id: "listen")
                     .keyboardShortcut("l", modifiers: [.command])
+                OpenWindowButton(title: "Tone Browser (TONE3000)", id: "tone-browser")
+                    .keyboardShortcut("t", modifiers: [.command])
             }
             CommandMenu("Debug") {
                 OpenWindowButton(title: "BLE Monitor", id: "ble-monitor")
@@ -37,6 +39,12 @@ struct BringToNanoApp: App {
             ListenView()
                 .environment(app)
         }
+
+        Window("Tone Browser", id: "tone-browser") {
+            ToneBrowserView()
+                .environment(app)
+        }
+        .defaultSize(width: 1040, height: 720)
 
         Window("BLE Monitor", id: "ble-monitor") {
             BLEMonitorView()

@@ -69,6 +69,7 @@ struct State
     std::atomic<PluginSlot *> plugin{nullptr};
     std::atomic<CaptureChain *> chain{nullptr};
     std::atomic<NanoIR *> nanoIR{nullptr};
+    std::atomic<NanoIR *> namIR{nullptr};
     std::atomic<bringtonano::Engine *> engine{nullptr};
     std::atomic<uint64_t> cycles{0};
 
@@ -273,6 +274,15 @@ OSStatus renderCallback(void *ref, AudioUnitRenderActionFlags *flags, const Audi
         return noErr;
     }
 
+    // ---- IR on the NAM path (tone browser: built-in engine, cab on the Mac) -----------------
+    if (NanoIR *ir = s.namIR.load(std::memory_order_acquire)) {
+        const size_t P = ir->taps.size();
+        memcpy(ir->workL.data() + (P - 1), s.namL.data(), sizeof(float) * frames);
+        vDSP_conv(ir->workL.data(), 1, ir->taps.data(), 1, s.namL.data(), 1, frames, P);
+        memmove(ir->workL.data(), ir->workL.data() + frames, sizeof(float) * (P - 1));
+        memcpy(s.namR.data(), s.namL.data(), sizeof(float) * frames);
+    }
+
     // ---- IR on the Nano path ---------------------------------------------------------------
     if (NanoIR *ir = s.nanoIR.load(std::memory_order_acquire)) {
         const size_t P = ir->taps.size();
@@ -422,6 +432,7 @@ AudioObjectID deviceForUID(NSString *uid)
     delete _s->plugin.exchange(nullptr);
     delete _s->chain.exchange(nullptr);
     delete _s->nanoIR.exchange(nullptr);
+    delete _s->namIR.exchange(nullptr);
     free(_s->inABL);
     free(_s->plugABL);
     delete _s;
@@ -595,7 +606,7 @@ AudioObjectID deviceForUID(NSString *uid)
     }
 }
 
-- (void)setNanoIR:(NSData *)impulse
+static NanoIR *makeIR(NSData *impulse)
 {
     NanoIR *ir = nullptr;
     const size_t n = impulse.length / sizeof(float);
@@ -609,7 +620,21 @@ AudioObjectID deviceForUID(NSString *uid)
         ir->outL.assign(kMaxFrames, 0.0f);
         ir->outR.assign(kMaxFrames, 0.0f);
     }
-    NanoIR *old = _s->nanoIR.exchange(ir, std::memory_order_acq_rel);
+    return ir;
+}
+
+- (void)setNanoIR:(NSData *)impulse
+{
+    NanoIR *old = _s->nanoIR.exchange(makeIR(impulse), std::memory_order_acq_rel);
+    if (old) {
+        [self waitForRenderCycles];
+        delete old;
+    }
+}
+
+- (void)setNAMIR:(NSData *)impulse
+{
+    NanoIR *old = _s->namIR.exchange(makeIR(impulse), std::memory_order_acq_rel);
     if (old) {
         [self waitForRenderCycles];
         delete old;

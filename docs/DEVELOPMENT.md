@@ -45,6 +45,7 @@ Then merge `staging` into `main`.
 | Real-time loop | `Core/Capture/RealtimeCaptureLoop.swift`, `Core/Listen/LiveMonitor.mm` | private aggregate (Nano clock, output drift-compensated): In 1 → NAM → DC block → FIR → scale → L/−L |
 | Capture | `Core/Capture/CaptureSession.swift`, `Core/Capture/In1Probe.swift` | loop → capture mode → In 1 check (restart if missing) → training → save; diagnostics |
 | Listen & A/B | `Core/Listen/{ListenController,NAMPluginHost}.swift` | guitar → NAM (Gateway AU out of process, or built-in engine) vs the Nano |
+| Tone Browser | `Core/Tone3000/*`, `Views/ToneBrowser/*` | TONE3000 API v1: OAuth PKCE via ASWebAuthenticationSession (`bringtonano://callback`, publishable key only, tokens in the Keychain), search / favorites / Select, model downloaded on click to Application Support/BringToNano/tone3000 → built-in engine live (+ cab IR on the NAM path, loudness −18 dB) → wizard step 4 |
 | DSP | `Core/DSP/SignalMath.swift`, `Core/NAM/Engine/*` | Accelerate FFT/correlation/resampler; NAM core engine |
 | BLE | `Core/Bluetooth/NanoBLE{Manager,Protocol}.swift` | GATT A002, C304 write, C305 notify, minimal protobuf |
 | UI | `Views/…` | wizard, animated diagrams, meters, BLE/USB monitors (Debug menu) |
@@ -64,6 +65,8 @@ compares reamp recordings of a capture with the model (1/3-octave shape per leve
 - USB In 3/4 = processed OUT 1L/2R, digital zero while the Nano plays its capture signal.
 - USB Out 3 = reamp into INPUT. Capture mode mutes USB playback.
 - BLE sanity (93): 0 = no/low signal, 1 = too hot, 2 = OK.
+- Locked pedal (EXIT held 3 s toggles the lock): it still answers the state request but ignores "enter capture
+  mode", so the state stays play mode; the app reports it as locked.
 - The second half of the capture signal starts after a random 0–86 ms gap: the real-time loop follows it by
   construction.
 

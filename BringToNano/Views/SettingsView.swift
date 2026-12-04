@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppState.self) private var app
+    @AppStorage(Tone3000Client.clientIDKey) private var tone3000ClientID = ""
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -44,6 +45,17 @@ struct SettingsView: View {
                         .frame(width: 70)
                 }
                 Toggle("Retry automatically if the Nano Cortex reports a too hot / too low signal", isOn: $settings.autoRetryLevel)
+            }
+            Section("TONE3000") {
+                LabeledContent("Client ID") {
+                    TextField("", text: $tone3000ClientID, prompt: Text(Tone3000Client.defaultClientID))
+                        .frame(width: 300)
+                }
+                Text("The publishable key the Tone Browser signs in with. Leave it empty to use the app's own key. If you use your own, register the redirect URI \(Tone3000Client.redirectURI) on it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if app.toneBrowser.signedIn {
+                    Button("Sign out of TONE3000") { app.toneBrowser.signOut() }
+                }
             }
             Section("Advanced · Nano Cortex capture sound") {
                 stimulusSection

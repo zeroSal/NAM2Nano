@@ -28,6 +28,7 @@ struct ListenView: View {
         .padding(24)
         .frame(minWidth: 660, minHeight: 560)
         .task {
+            listen.endBrowsing(stopAudio: false)
             await listen.loadPluginIfNeeded()
             if !listen.running { listen.start(devices: app.deviceMonitor) }
         }

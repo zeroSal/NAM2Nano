@@ -82,6 +82,9 @@ final class AppState {
     private(set) var gainStaging: GainStaging?
     private(set) var playback: PreparedPlayback?
     var metadata = NanoCaptureMetadata()
+    /// Where the model came from (e.g. "TONE3000: <tone> by <creator>"), added to the capture notes.
+    private(set) var namSource: String?
+    let toneBrowser = ToneBrowserController()
 
     @ObservationIgnored private var started = false
     @ObservationIgnored private var audioStartTask: Task<Bool, Never>?
@@ -239,7 +242,10 @@ final class AppState {
         case .nam:
             if namInfo != nil, !playbackReady { preparePlayback() }
         case .metadata:
-            if metadata.name.isEmpty, let info = namInfo { metadata = .prefilled(from: info) }
+            if metadata.name.isEmpty, let info = namInfo {
+                metadata = .prefilled(from: info)
+                if let src = namSource { metadata.notes = "\(src) · \(metadata.notes)" }
+            }
         case .capture:
             listen.stop()   // the Mac output and the Nano must be free for the capture
             switch capture.phase {
@@ -255,6 +261,7 @@ final class AppState {
     func captureAnother() {
         capture.reset()
         namInfo = nil
+        namSource = nil
         modelLoad = .none
         gainStaging = nil
         playback = nil
@@ -311,8 +318,9 @@ final class AppState {
 
     // MARK: Step 4 — model
 
-    func selectNAM(url: URL) {
+    func selectNAM(url: URL, source: String? = nil) {
         guard !capture.phase.isActive else { return }
+        namSource = source
         modelLoad = .parsing
         namInfo = nil
         gainStaging = nil

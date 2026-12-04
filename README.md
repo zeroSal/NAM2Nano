@@ -8,6 +8,9 @@ so the capture matches the `.nam` at every level.
 
 A guided wizard takes you through it: USB → Bluetooth → calibration → `.nam` file → metadata → capture.
 
+The **Tone Browser** (⌘T) plays TONE3000 tones live: sign in, pick a tone, click a model and play the guitar
+into the Nano; **Bring to Nano** sends the model to the wizard. Powered by [TONE3000](https://www.tone3000.com).
+
 ## Requirements
 
 - macOS 14 Sonoma or later

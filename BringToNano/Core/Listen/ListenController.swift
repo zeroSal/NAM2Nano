@@ -85,10 +85,12 @@ final class ListenController {
     var bufferFrames: Int { didSet { defaults.set(bufferFrames, forKey: Key.buffer) } }
     var processor: Processor {
         didSet {
-            monitor.processor = processor == .plugin ? .plugin : .internal
+            applyProcessor()
             defaults.set(processor.rawValue, forKey: Key.processor)
         }
     }
+    /// Tone browser mode: built-in engine only (models swap instantly), NAM source, cab IR applied by the Mac.
+    private(set) var browsing = false
     var source: Source = .nam { didSet { monitor.source = LiveMonitorSource(rawValue: source.rawValue) ?? .NAM } }
     var inputTrimDB: Double = 0 { didSet { monitor.inputTrimDB = Float(inputTrimDB) } }
     var namGainDB: Double = 0 { didSet { monitor.namGainDB = Float(namGainDB) } }
@@ -121,7 +123,7 @@ final class ListenController {
         monitor.dryChannel = dryChannel - 1
         monitor.nanoLeftChannel = nanoLeftChannel - 1
         monitor.nanoRightChannel = nanoRightChannel - 1
-        monitor.processor = processor == .plugin ? .plugin : .internal
+        applyProcessor()
         monitor.source = .NAM
         monitor.masterGainDB = Float(masterDB)
         monitor.nanoGainDB = Float(nanoGainDB)
@@ -191,6 +193,39 @@ final class ListenController {
     func close() {
         stop()
         plugin?.closeWindow()
+    }
+
+    private func applyProcessor() {
+        monitor.processor = processor == .plugin && !browsing ? .plugin : .internal
+    }
+
+    // MARK: Tone browser
+
+    /// Takes the live monitor for the tone browser (also from an open Listen & A/B window).
+    func beginBrowsing(devices: AudioDeviceMonitor) {
+        browsing = true
+        applyProcessor()
+        source = .nam
+        monitor.setNanoIR(nil)
+        if !running { start(devices: devices) }
+    }
+
+    /// Gives the monitor back to Listen & A/B. `stopAudio`: the browser window closed.
+    func endBrowsing(stopAudio: Bool) {
+        guard browsing else { return }
+        browsing = false
+        applyProcessor()
+        monitor.setNAMIR(nil)
+        if stopAudio { stop() }
+    }
+
+    /// Cab IR after the model in browser mode; nil = none. Returns false if the file can't be read.
+    @discardableResult
+    func setBrowserIR(_ url: URL?) -> Bool {
+        guard let url else { monitor.setNAMIR(nil); return true }
+        guard let taps = Self.loadImpulse(url) else { monitor.setNAMIR(nil); return false }
+        monitor.setNAMIR(taps.withUnsafeBufferPointer { Data(buffer: $0) })
+        return true
     }
 
     // MARK: Plugin
@@ -281,14 +316,16 @@ final class ListenController {
     // MARK: Model
 
     /// Loads `url` into the plugin (via its state) and into the built-in engine.
-    func loadModel(url: URL, inputTrimDB trim: Double) {
-        if modelURL == url, engine != nil { return }
+    /// `namGainDB`: output gain for the model (the tone browser's loudness normalisation).
+    /// `onLoaded`: nil on success, else the error.
+    func loadModel(url: URL, inputTrimDB trim: Double, namGainDB gain: Double = 0, onLoaded: ((String?) -> Void)? = nil) {
+        if modelURL == url, engine != nil { onLoaded?(nil); return }
         modelURL = url
         inputTrimDB = trim
-        namGainDB = 0
+        namGainDB = gain
         monitor.readMeters(resettingPeaks: false, resetEnergy: true)
         pluginWarning = nil
-        Task { await injectModel(url) }
+        if !browsing { Task { await injectModel(url) } }
 
         engineStatus = "Loading…"
         loadTask?.cancel()
@@ -315,8 +352,10 @@ final class ListenController {
                 engine = bridge
                 _ = old
                 engineStatus = nil
+                onLoaded?(nil)
             case .failure(let error):
                 engineStatus = error.localizedDescription
+                onLoaded?(error.localizedDescription)
             }
         }
     }
